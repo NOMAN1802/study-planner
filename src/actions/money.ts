@@ -77,6 +77,14 @@ export async function saveEntry(input: EntryInput): Promise<MoneyResult> {
   if (existing && !["INCOME", "EXPENSE", "TRANSFER"].includes(existing.kind)) {
     return { error: "Change this on Borrow & Lend or Savings." };
   }
+  // A refund stays income, and a refunded expense stays an expense, while they are linked.
+  if (existing?.refundOfId && input.kind !== "INCOME") {
+    return { error: "A refund stays income. Delete it to undo the refund." };
+  }
+  if (existing?.kind === "EXPENSE" && input.kind !== "EXPENSE") {
+    const refunded = await prisma.moneyEntry.count({ where: { refundOfId: existing.id } });
+    if (refunded) return { error: "This expense was refunded. Delete the refund first." };
+  }
 
   // An edit may keep an account that has since been archived.
   const keep = (id: unknown) =>
@@ -171,6 +179,79 @@ export async function deleteEntry(id: string): Promise<MoneyResult> {
     await tx.moneyEntry.delete({ where: { id: entry.id } });
     if (entry.debtId) await settle(tx, entry.debtId);
   });
+  revalidate();
+  return {};
+}
+
+// ---------------------------------------------------------------------------
+// Refunds (office expenses)
+
+export type RefundInput = { expenseId: string; amount: string; day: string; accountId: string };
+
+/**
+ * Marks a refundable expense (Office expense) refunded: the money comes back as
+ * income ("Office refund") into an account, linked to the expense.
+ */
+export async function refundExpense(input: RefundInput): Promise<MoneyResult> {
+  const user = await requireUser();
+  const fieldErrors: Record<string, string> = {};
+  if (!isId(input.expenseId)) return { error: "Expense not found." };
+  const expense = await prisma.moneyEntry.findFirst({
+    where: { id: input.expenseId, userId: user.id, kind: "EXPENSE" },
+    include: { category: true, refund: { select: { id: true } } },
+  });
+  if (!expense) return { error: "Expense not found." };
+  if (!expense.category?.refundable) return { error: "Only office expenses can be refunded." };
+  if (expense.refund) return { error: "This expense is already refunded." };
+  const amountMinor = parseAmount(String(input.amount ?? ""));
+  if (!amountMinor) fieldErrors.amount = "Enter an amount above ৳0, with at most 2 decimals.";
+  else if (amountMinor > expense.amountMinor) fieldErrors.amount = "That's more than the expense.";
+  const day = entryDay(input.day, user.timezone);
+  if (!day || day < expense.day) fieldErrors.day = "Pick a date between the expense and today.";
+  const account = await ownedAccount(user.id, input.accountId);
+  if (!account) fieldErrors.accountId = "Pick an account.";
+  if (Object.keys(fieldErrors).length || !account || !amountMinor || !day) return { fieldErrors };
+
+  // Refunds land in the income category marked for them, made if it is missing.
+  let income = await prisma.moneyCategory.findFirst({
+    where: { userId: user.id, kind: "INCOME", refundable: true, archivedAt: null },
+    orderBy: { sortOrder: "asc" },
+  });
+  if (!income) {
+    const last = await prisma.moneyCategory.findFirst({
+      where: { userId: user.id, kind: "INCOME" },
+      orderBy: { sortOrder: "desc" },
+      select: { sortOrder: true },
+    });
+    income = await prisma.moneyCategory.create({
+      data: {
+        userId: user.id,
+        name: "Office refund",
+        kind: "INCOME",
+        color: "#1d4ed8",
+        refundable: true,
+        sortOrder: (last?.sortOrder ?? -1) + 1,
+      },
+    });
+  }
+  const note = `Refund: ${expense.note ?? expense.category.name}`.slice(0, NOTE_MAX);
+  try {
+    await prisma.moneyEntry.create({
+      data: {
+        userId: user.id,
+        kind: "INCOME",
+        amountMinor,
+        day,
+        accountId: account.id,
+        categoryId: income.id,
+        refundOfId: expense.id,
+        note,
+      },
+    });
+  } catch {
+    // Two refunds at once: the unique link lets only one through.
+    return { error: "This expense is already refunded." };
+  }
   revalidate();
   return {};
 }
@@ -470,6 +551,8 @@ export type CategoryInput = {
   name: string;
   kind: "INCOME" | "EXPENSE";
   budget?: string;
+  /** Expense only: refunded later (office expenses). */
+  refundable?: boolean;
 };
 
 export async function saveCategory(input: CategoryInput): Promise<MoneyResult> {
@@ -487,12 +570,13 @@ export async function saveCategory(input: CategoryInput): Promise<MoneyResult> {
     if (budgetMinor === null) fieldErrors.budget = "Enter a monthly limit, or leave it empty.";
   }
   if (Object.keys(fieldErrors).length) return { fieldErrors };
+  const refundable = input.kind === "EXPENSE" && input.refundable === true;
   if (input.id) {
     if (!isId(input.id)) return { error: "Category not found." };
     // The kind of an existing category never changes (its entries depend on it).
     const { count } = await prisma.moneyCategory.updateMany({
       where: { id: input.id, userId: user.id },
-      data: { name, budgetMinor },
+      data: { name, budgetMinor, ...(input.kind === "EXPENSE" ? { refundable } : {}) },
     });
     if (!count) return { error: "Category not found." };
   } else {
@@ -507,6 +591,7 @@ export async function saveCategory(input: CategoryInput): Promise<MoneyResult> {
         name,
         kind: input.kind,
         budgetMinor,
+        refundable,
         sortOrder: (last?.sortOrder ?? -1) + 1,
       },
     });

@@ -12,7 +12,9 @@ import {
   goalBalance,
   goalMonthly,
   parseAmount,
+  pendingRefunds,
   previousRange,
+  refundsByExpense,
   series,
   topExpenses,
   totalBalance,
@@ -262,5 +264,41 @@ describe("reports", () => {
     expect(topExpenses(entries, "2026-11-01", "2026-11-30", 2).map((e) => e.amountMinor)).toEqual([
       1100000, 300000,
     ]);
+  });
+});
+
+describe("office refunds", () => {
+  const office = new Set(["office"]);
+
+  it("counts refundable expenses without a refund as pending", () => {
+    const paid = entry({ kind: "EXPENSE", amountMinor: 50000, categoryId: "office" });
+    const open = entry({ kind: "EXPENSE", amountMinor: 12000, categoryId: "office" });
+    const food = entry({ kind: "EXPENSE", amountMinor: 9000, categoryId: "food" });
+    const refund = entry({ kind: "INCOME", amountMinor: 50000, refundOfId: paid.id });
+    const list = [paid, open, food, refund];
+    expect(pendingRefunds(list, office)).toEqual({ count: 1, amount: 12000 });
+    expect(refundsByExpense(list).get(paid.id)).toBe(refund);
+    expect(refundsByExpense(list).has(open.id)).toBe(false);
+  });
+
+  it("a refund adds to the balance and counts as income", () => {
+    const spent = entry({ kind: "EXPENSE", amountMinor: 50000, categoryId: "office" });
+    const back = entry({
+      kind: "INCOME",
+      amountMinor: 50000,
+      accountId: "bank",
+      refundOfId: spent.id,
+    });
+    const balances = accountBalances(
+      [
+        { id: "cash", openingMinor: 100000 },
+        { id: "bank", openingMinor: 0 },
+      ],
+      [spent, back],
+      new Map(),
+    );
+    expect(balances.get("cash")).toBe(50000);
+    expect(balances.get("bank")).toBe(50000);
+    expect(totals([spent, back], new Map(), "2026-11-01", "2026-11-30").income).toBe(50000);
   });
 });

@@ -37,6 +37,7 @@ const categories: MoneyCategory[] = [
     kind: "EXPENSE",
     color: "#c2410c",
     budgetMinor: null,
+    refundable: false,
     archived: false,
   },
   {
@@ -45,6 +46,7 @@ const categories: MoneyCategory[] = [
     kind: "INCOME",
     color: "#3f7d3a",
     budgetMinor: null,
+    refundable: false,
     archived: false,
   },
 ];

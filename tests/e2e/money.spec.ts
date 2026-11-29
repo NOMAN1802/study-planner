@@ -230,6 +230,49 @@ test.describe("money", () => {
     await expect(page.getByText("started with ৳1,500.25")).toBeVisible();
   });
 
+  test("an office expense waits for its refund, which comes back as income", async ({ page }) => {
+    test.setTimeout(120_000);
+    await signUp(page);
+    await page.goto("/money");
+    const add = page.getByRole("form", { name: "Add money entry" });
+    await add.getByRole("button", { name: "Expense", exact: true }).click();
+    await add.getByLabel("Amount").fill("800");
+    await add.getByLabel("Category").selectOption({ label: "Office expense" });
+    await add.getByLabel("Paid from").selectOption({ label: "Cash" });
+    await add.getByLabel("Note (optional)").fill("client lunch");
+    await submit(page, add.getByRole("button", { name: "Add expense" }));
+
+    await page.reload();
+    await expect(page.getByTestId("balance-Cash")).toHaveText("−৳800");
+    await expect(page.getByTestId("refunds-pending")).toContainText("৳800");
+    const expense = page.getByTestId("entry").filter({ hasText: "Office expense" });
+    await expect(expense.getByTestId("entry-refund")).toContainText("Refund pending");
+
+    // Refunded into Bank: the balance goes up and it counts as income.
+    await expense.getByRole("button", { name: /^Mark Office expense .* refunded$/ }).click();
+    const form = page.getByRole("form", { name: /^Refund for Office expense/ });
+    await expect(form.getByLabel("Refunded")).toHaveValue("800");
+    await form.getByLabel("Into account").selectOption({ label: "Bank" });
+    await submit(page, form.getByRole("button", { name: "Record refund" }));
+
+    await page.reload();
+    await expect(page.getByTestId("balance-Bank")).toHaveText("৳800");
+    await expect(page.getByTestId("balance-total")).toHaveText("৳0");
+    await expect(page.getByTestId("stat-income")).toHaveText("৳800");
+    await expect(page.getByTestId("refunds-pending")).toHaveCount(0);
+    await expect(page.getByTestId("entry-refund")).toContainText("Refunded ৳800");
+    await expect(
+      page.getByTestId("entry").filter({ hasText: "Refund: client lunch" }),
+    ).toBeVisible();
+
+    // Deleting the refund puts the expense back to pending.
+    page.once("dialog", (d) => d.accept());
+    await submit(page, page.getByRole("button", { name: "Delete Office refund +৳800" }));
+    await page.reload();
+    await expect(page.getByTestId("refunds-pending")).toContainText("৳800");
+    await expect(page.getByTestId("balance-Bank")).toHaveText("৳0");
+  });
+
   test("money pages fit a phone screen", async ({ page }) => {
     test.setTimeout(120_000);
     await page.setViewportSize({ width: 375, height: 812 });

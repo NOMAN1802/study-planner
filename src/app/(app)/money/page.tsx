@@ -15,6 +15,9 @@ export default async function MoneyPage() {
   const user = await requireUser();
   const data = await getMoneyOverview(user);
   const alerts = data.budgets.filter((b) => b.state !== "ok");
+  const refundCategory = data.categories.find(
+    (c) => c.kind === "EXPENSE" && c.refundable && !c.archived,
+  )?.id;
 
   return (
     <div className="enter mx-auto flex w-full max-w-page flex-col gap-4">
@@ -67,6 +70,22 @@ export default async function MoneyPage() {
               {data.debtTotals.overdue} overdue —{" "}
               <Link href="/money/debts" className="underline">
                 see Borrow &amp; Lend
+              </Link>
+            </p>
+          ) : null}
+          {data.pendingRefunds.count ? (
+            <p className="mt-2 text-xs text-fg-muted" data-testid="refunds-pending">
+              Office refunds due:{" "}
+              <span className="font-mono font-medium text-warning tabular-nums">
+                {formatMoney(data.pendingRefunds.amount)}
+              </span>{" "}
+              ({data.pendingRefunds.count}{" "}
+              {data.pendingRefunds.count === 1 ? "expense" : "expenses"}) —{" "}
+              <Link
+                href={`/money/transactions?range=year&kind=EXPENSE&category=${refundCategory ?? ""}`}
+                className="underline"
+              >
+                see them
               </Link>
             </p>
           ) : null}

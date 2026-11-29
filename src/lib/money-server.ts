@@ -22,6 +22,7 @@ import {
   type DebtStatus,
   type Entry,
   type EntryKind,
+  pendingRefunds,
 } from "@/lib/money";
 import { dayKeyOf } from "@/lib/planner";
 import { prisma } from "@/lib/prisma";
@@ -39,6 +40,7 @@ export type MoneyCategory = {
   kind: CategoryKind;
   color: string;
   budgetMinor: number | null;
+  refundable: boolean;
   archived: boolean;
 };
 export type MoneyDebt = {
@@ -91,6 +93,7 @@ export async function ensureMoneySetup(userId: string): Promise<void> {
           name: c.name,
           kind: c.kind,
           color: c.color,
+          refundable: c.refundable ?? false,
           sortOrder: i,
         })),
       });
@@ -127,6 +130,7 @@ async function loadAll(userId: string) {
     debtId: e.debtId,
     goalId: e.goalId,
     note: e.note,
+    refundOfId: e.refundOfId,
   }));
   const directions: DebtDirections = new Map(debts.map((d) => [d.id, d.direction]));
   return {
@@ -143,6 +147,7 @@ async function loadAll(userId: string) {
       kind: c.kind,
       color: c.color,
       budgetMinor: c.budgetMinor,
+      refundable: c.refundable,
       archived: c.archivedAt !== null,
     })),
     entries: list,
@@ -203,7 +208,19 @@ function lookups(all: All) {
       all.debts.map((d) => [d.id, { person: d.person, direction: d.direction }]),
     ),
     goals: Object.fromEntries(all.goals.map((g) => [g.id, g.name])),
+    /** Refunded expenses: expense id → when and how much came back. */
+    refunds: Object.fromEntries(
+      all.entries
+        .filter((e) => e.refundOfId)
+        .map((e) => [e.refundOfId as string, { day: e.day, amountMinor: e.amountMinor }]),
+    ),
   };
+}
+
+function refundableIds(all: All): Set<string> {
+  return new Set(
+    all.categories.filter((c) => c.kind === "EXPENSE" && c.refundable).map((c) => c.id),
+  );
 }
 
 /** The Money overview: this month, balances, debts, goals, budgets and the latest entries. */
@@ -227,6 +244,8 @@ export async function getMoneyOverview(user: CurrentUser) {
       month,
     ),
     recent: all.entries.slice(0, 6),
+    /** Office expenses still waiting for their refund. */
+    pendingRefunds: pendingRefunds(all.entries, refundableIds(all)),
   };
 }
 

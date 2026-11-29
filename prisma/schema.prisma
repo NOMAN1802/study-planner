@@ -447,6 +447,9 @@ model MoneyCategory {
   color       String            @default("#475569")
   /// Monthly limit for an expense category, in poisha. Null = no budget.
   budgetMinor Int?
+  /// Expense: paid for someone else (the office) and refunded later.
+  /// Income: where those refunds are recorded.
+  refundable  Boolean           @default(false)
   sortOrder   Int               @default(0)
   archivedAt  DateTime?
   createdAt   DateTime          @default(now())
@@ -472,6 +475,8 @@ model MoneyEntry {
   debtId      String?        @db.Uuid
   goalId      String?        @db.Uuid
   note        String?
+  /// INCOME only: the refundable expense this entry pays back.
+  refundOfId  String?        @unique @db.Uuid
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
 
@@ -481,6 +486,8 @@ model MoneyEntry {
   category  MoneyCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   debt      Debt?          @relation(fields: [debtId], references: [id], onDelete: Cascade)
   goal      SavingsGoal?   @relation(fields: [goalId], references: [id], onDelete: NoAction)
+  refundOf  MoneyEntry?    @relation("Refund", fields: [refundOfId], references: [id], onDelete: Cascade)
+  refund    MoneyEntry?    @relation("Refund")
 
   @@index([userId, day])
   @@index([debtId])

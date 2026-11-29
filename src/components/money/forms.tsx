@@ -7,6 +7,7 @@ import {
   deleteDebt,
   deleteEntry,
   moveGoalMoney,
+  refundExpense,
   repayDebt,
   saveAccount,
   saveCategory,
@@ -636,6 +637,95 @@ export function RepayForm({
   );
 }
 
+/** "Mark refunded" on an office expense: records the refund as income into an account. */
+export function RefundForm({
+  expense,
+  label,
+  accounts,
+  today,
+}: {
+  expense: Entry;
+  label: string;
+  accounts: readonly MoneyAccount[];
+  today: string;
+}) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const { pending, result, run } = useMoneyAction();
+  const fe = result.fieldErrors ?? {};
+  const active = accounts.filter((a) => !a.archived);
+  const into = active.some((a) => a.id === expense.accountId) ? expense.accountId : active[0]?.id;
+  if (!open) {
+    return (
+      <Button
+        type="button"
+        size="sm"
+        variant="secondary"
+        onClick={() => setOpen(true)}
+        aria-label={`Mark ${label} refunded`}
+      >
+        Mark refunded
+      </Button>
+    );
+  }
+  function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    run(
+      () =>
+        refundExpense({
+          expenseId: expense.id,
+          amount: str(f, "amount"),
+          day: str(f, "day"),
+          accountId: str(f, "accountId"),
+        }),
+      () => setOpen(false),
+    );
+  }
+  return (
+    <form
+      onSubmit={submit}
+      noValidate
+      className="mt-2 grid gap-3 rounded-sm border border-border bg-surface-2 p-3 sm:grid-cols-3"
+      aria-label={`Refund for ${label}`}
+    >
+      <Field id={`${id}-amount`} label="Refunded" error={fe.amount}>
+        <AmountInput
+          id={`${id}-amount`}
+          name="amount"
+          defaultValue={amountInput(expense.amountMinor)}
+          invalid={Boolean(fe.amount)}
+        />
+      </Field>
+      <Field id={`${id}-account`} label="Into account" error={fe.accountId}>
+        <Select id={`${id}-account`} name="accountId" defaultValue={into}>
+          <AccountOptions accounts={active} />
+        </Select>
+      </Field>
+      <Field id={`${id}-day`} label="Date" error={fe.day}>
+        <Input
+          id={`${id}-day`}
+          name="day"
+          type="date"
+          min={expense.day}
+          max={today}
+          defaultValue={today}
+          required
+        />
+      </Field>
+      <div className="flex flex-wrap items-center gap-3 sm:col-span-3">
+        <Button type="submit" size="sm" loading={pending}>
+          Record refund
+        </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={() => setOpen(false)}>
+          Cancel
+        </Button>
+        <FormError result={result} />
+      </div>
+    </form>
+  );
+}
+
 export function DeleteDebtButton({ id, person }: { id: string; person: string }) {
   const { pending, result, run } = useMoneyAction();
   return (
@@ -981,6 +1071,7 @@ export function CategoryForm({
           name: str(f, "name"),
           kind,
           budget: str(f, "budget"),
+          refundable: f.get("refundable") === "on",
         }),
       () => {
         if (category) onDone?.();
@@ -1018,6 +1109,17 @@ export function CategoryForm({
             required={false}
           />
         </Field>
+      ) : null}
+      {kind === "EXPENSE" ? (
+        <label className="flex items-center gap-2 text-sm text-fg-muted sm:col-span-3 sm:row-start-2">
+          <input
+            type="checkbox"
+            name="refundable"
+            defaultChecked={category?.refundable}
+            className="size-4 rounded-sm accent-(--accent)"
+          />
+          Refunded later (e.g. office expenses)
+        </label>
       ) : null}
       <div className="flex flex-wrap items-center gap-2 sm:pt-7">
         <Button type="submit" loading={pending}>
@@ -1136,6 +1238,11 @@ export function CategoryRow({ category }: { category: MoneyCategory }) {
         {category.name}
         {category.archived ? " (archived)" : ""}
       </p>
+      {category.refundable ? (
+        <span className="rounded-sm border border-border px-1.5 py-0.5 text-xs text-fg-muted">
+          {category.kind === "EXPENSE" ? "refundable" : "refunds"}
+        </span>
+      ) : null}
       {category.kind === "EXPENSE" ? (
         <span className="font-mono text-xs text-fg-muted tabular-nums">
           {category.budgetMinor ? `${formatMoney(category.budgetMinor)} / month` : "no budget"}

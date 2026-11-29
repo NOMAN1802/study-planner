@@ -5,6 +5,7 @@ import {
   EntryRow,
   GoalEditor,
   GoalMoveForm,
+  RefundForm,
   RepayForm,
 } from "@/components/money/forms";
 import { IncomeExpenseChart } from "@/components/money/money-chart";
@@ -152,6 +153,10 @@ export function EntryList({
                     <Amount value={d.amount} tone={d.tone} />
                   </div>
                 );
+                const refundable =
+                  e.kind === "EXPENSE" &&
+                  lookups.categories.some((c) => c.id === e.categoryId && c.refundable);
+                const refund = refundable ? lookups.refunds[e.id] : undefined;
                 return (
                   <li key={e.id} className="px-3 py-2 sm:px-4" data-testid="entry">
                     {editable ? (
@@ -167,6 +172,30 @@ export function EntryList({
                     ) : (
                       body
                     )}
+                    {refundable ? (
+                      <div
+                        className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 pl-5.5 text-xs"
+                        data-testid="entry-refund"
+                      >
+                        {refund ? (
+                          <span className="text-accent">
+                            Refunded {formatMoney(refund.amountMinor)} on {formatDay(refund.day)}
+                          </span>
+                        ) : (
+                          <>
+                            <span className="font-medium text-warning">Refund pending</span>
+                            {editable ? (
+                              <RefundForm
+                                expense={e}
+                                label={`${d.title} ${d.amount}`}
+                                accounts={lookups.accounts}
+                                today={today}
+                              />
+                            ) : null}
+                          </>
+                        )}
+                      </div>
+                    ) : null}
                   </li>
                 );
               })}

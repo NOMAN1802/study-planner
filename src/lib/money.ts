@@ -65,12 +65,15 @@ export const DEFAULT_CATEGORIES: readonly {
   name: string;
   kind: CategoryKind;
   color: string;
+  /** Office expense: paid now, refunded later; Office refund: where refunds land. */
+  refundable?: boolean;
 }[] = [
   { name: "Salary", kind: "INCOME", color: "#3f7d3a" },
   { name: "Tuition", kind: "INCOME", color: "#0f766e" },
   { name: "Freelance", kind: "INCOME", color: "#a16207" },
   { name: "Gift", kind: "INCOME", color: "#9d174d" },
   { name: "Other income", kind: "INCOME", color: "#57534e" },
+  { name: "Office refund", kind: "INCOME", color: "#1d4ed8", refundable: true },
   { name: "Food", kind: "EXPENSE", color: "#c2410c" },
   { name: "Transport", kind: "EXPENSE", color: "#0f766e" },
   { name: "Rent", kind: "EXPENSE", color: "#475569" },
@@ -81,6 +84,7 @@ export const DEFAULT_CATEGORIES: readonly {
   { name: "Family", kind: "EXPENSE", color: "#9d174d" },
   { name: "Shopping", kind: "EXPENSE", color: "#c2410c" },
   { name: "Sadaqah", kind: "EXPENSE", color: "#0f766e" },
+  { name: "Office expense", kind: "EXPENSE", color: "#1d4ed8", refundable: true },
   { name: "Other", kind: "EXPENSE", color: "#57534e" },
 ];
 
@@ -109,6 +113,8 @@ export type Entry = {
   debtId: string | null;
   goalId: string | null;
   note: string | null;
+  /** INCOME only: the refundable expense this entry pays back. */
+  refundOfId?: string | null;
 };
 
 /** Direction of each debt, so REPAY knows which way money moves. */
@@ -198,6 +204,33 @@ export function goalMonthly(
   if (days <= 0) return left;
   const months = Math.max(1, Math.ceil(days / 30.44));
   return Math.ceil(left / months);
+}
+
+// ---------------------------------------------------------------------------
+// Refunds (office expenses)
+
+/** Each refunded expense's refund: expense id → the refund entry. */
+export function refundsByExpense(entries: readonly Entry[]): Map<string, Entry> {
+  const out = new Map<string, Entry>();
+  for (const e of entries) if (e.refundOfId) out.set(e.refundOfId, e);
+  return out;
+}
+
+/** Refundable expenses not refunded yet: how many and how much. */
+export function pendingRefunds(
+  entries: readonly Entry[],
+  refundableCategoryIds: ReadonlySet<string>,
+): { count: number; amount: number } {
+  const refunded = refundsByExpense(entries);
+  let count = 0;
+  let amount = 0;
+  for (const e of entries) {
+    if (e.kind !== "EXPENSE" || !e.categoryId || !refundableCategoryIds.has(e.categoryId)) continue;
+    if (refunded.has(e.id)) continue;
+    count += 1;
+    amount += e.amountMinor;
+  }
+  return { count, amount };
 }
 
 // ---------------------------------------------------------------------------
