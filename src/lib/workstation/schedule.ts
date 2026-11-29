@@ -6,8 +6,7 @@
  * Days 1…learningDays: subjects one at a time (in order), one vocabulary cycle
  * a day (10 new words Saturday–Thursday, revising the week's words on Friday),
  * LECTURES_PER_DAY lectures a day, Fridays included (HOLIDAY_LECTURES on
- * holidays, FRIDAY_HOLIDAY_LECTURES on a Friday holiday; holidays follow the
- * Friday routine), with the rest of the study
+ * holidays, which follow the Friday routine), with the rest of the study
  * session spent revising what was covered, weekly revision + exam on Fridays,
  * and a subject final day after each subject's last topic (its revision + final
  * exam, no lectures, the rest of the day off). Lecture slots left on a
@@ -28,10 +27,8 @@ export const FINAL_EXAM_CYCLES = 1;
 export const MOCK_CYCLES = 3;
 /** Lectures a day, Fridays included, however long each lecture is. */
 export const LECTURES_PER_DAY = 2;
-/** Lectures on a holiday that is not a Friday (16 Dec, 25 Dec, 24 Jan, 21 Feb in the BCS plan). */
-export const HOLIDAY_LECTURES = 4;
-/** Lectures on a holiday that falls on a Friday. */
-export const FRIDAY_HOLIDAY_LECTURES = 3;
+/** Lectures on a holiday, a Friday holiday too. */
+export const HOLIDAY_LECTURES = 3;
 /** New vocabulary words per word day (every day except Friday). */
 export const WORDS_PER_DAY = 10;
 /**
@@ -331,12 +328,8 @@ export function buildSchedule(input: ScheduleInput): Schedule {
     // Learning work: always first in line, even after the learning phase (overflow).
     // Lectures are capped per day; a subject's revision + final get a day of their own.
     // The cap counts lectures, not cycles: a lecture with little left still counts as one.
-    // Fridays get the usual 2; a holiday gets 4, or 3 when it falls on a Friday.
-    const lectureCap = !holidays.has(day)
-      ? LECTURES_PER_DAY
-      : weekday === FRIDAY
-        ? FRIDAY_HOLIDAY_LECTURES
-        : HOLIDAY_LECTURES;
+    // Fridays get the usual 2; holidays (a Friday holiday too) get 3.
+    const lectureCap = holidays.has(day) ? HOLIDAY_LECTURES : LECTURES_PER_DAY;
     const doneLectures = isToday ? (input.lecturesDoneToday ?? 0) : 0;
     let lectureLeft = Math.max(0, lectureCap - doneLectures);
     let lecturedOn: string | undefined;
