@@ -225,6 +225,13 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
               })}
             </ul>
           )}
+          {started && progress.complete ? (
+            <ExtraLectures
+              ids={[...data.extraToday, ...(data.nextLectureId ? [data.nextLectureId] : [])]}
+              topicById={topicById}
+              subjectById={subjectById}
+            />
+          ) : null}
         </section>
 
         <section
@@ -328,5 +335,78 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
         </section>
       </div>
     </div>
+  );
+}
+
+/**
+ * Once today's plan is done: lectures studied on top of it (ticked, can be
+ * unticked) and the next lecture in the plan, to study with extra time. Ticking
+ * it marks it done today, so the plan moves forward and the one after appears.
+ */
+function ExtraLectures({
+  ids,
+  topicById,
+  subjectById,
+}: {
+  ids: readonly string[];
+  topicById: ReadonlyMap<string, WorkstationData["subjects"][number]["topics"][number]>;
+  subjectById: ReadonlyMap<string, WorkstationData["subjects"][number]>;
+}) {
+  const subjectOf = new Map(
+    [...subjectById.values()].flatMap((s) => s.topics.map((t) => [t.id, s] as const)),
+  );
+  const topics = ids.flatMap((id) => topicById.get(id) ?? []);
+  if (topics.length === 0) return null;
+  return (
+    <section
+      aria-labelledby="extra-title"
+      className="border-t border-border"
+      data-testid="ws-extra"
+    >
+      <header className="px-4 pt-3 pb-1 sm:px-5">
+        <h3 id="extra-title" className="text-sm font-medium text-fg">
+          Extra time? Study the next lecture
+        </h3>
+        <p className="mt-0.5 text-xs text-fg-muted">
+          Tick it once it&apos;s done: it counts for today and the plan moves forward.
+        </p>
+      </header>
+      <ul className="divide-y divide-border" aria-label="Extra lectures">
+        {topics.map((topic) => {
+          const subject = subjectOf.get(topic.id);
+          return (
+            <li
+              key={topic.id}
+              className="flex items-start gap-3 px-4 py-3"
+              data-testid="ws-extra-item"
+              data-done={topic.done ? "true" : undefined}
+            >
+              <TopicDone id={topic.id} title={topic.title} done={topic.done} />
+              <div className="min-w-0 flex-1">
+                <p
+                  className={cn(
+                    "text-sm font-medium",
+                    topic.done ? "text-fg-subtle line-through" : "text-fg",
+                  )}
+                >
+                  {topic.title}
+                </p>
+                <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-fg-muted">
+                  <span>{topic.done ? "Extra lecture" : (subject?.name ?? "Lecture")}</span>
+                  <span className="font-mono tabular-nums">{plural(topic.estCycles, "hour")}</span>
+                  <LectureLinks
+                    parts={topic.parts}
+                    topicId={topic.id}
+                    book={topic.book}
+                    questions={topic.questions}
+                    from="today"
+                  />
+                </p>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

@@ -3,6 +3,7 @@ import { BCS_SYLLABUS } from "@/lib/workstation/bcs-syllabus";
 import {
   LECTURES_PER_DAY,
   HOLIDAY_LECTURES,
+  FRIDAY_HOLIDAY_LECTURES,
   buildSchedule,
   cycleLabels,
   subjectRoutine,
@@ -338,14 +339,15 @@ describe("daily lecture limit", () => {
   const lectures = (s: ReturnType<typeof buildSchedule>, day: string) =>
     s.days.find((d) => d.day === day)!.items.filter((i) => i.kind === "topic").length;
 
-  it("caps lectures at 2 a day, Fridays included, and 3 on a holiday", () => {
+  it("caps lectures at 2 a day, Fridays included, and 3 on a Friday holiday", () => {
     const s = buildSchedule(busy());
     expect(lectures(s, "2026-11-21")).toBe(LECTURES_PER_DAY); // Saturday
     expect(lectures(s, "2026-11-26")).toBe(LECTURES_PER_DAY); // Thursday
     expect(lectures(s, "2026-11-27")).toBe(LECTURES_PER_DAY); // Friday
     expect(lectureCycles(s, "2026-11-21")).toBe(4);
     const friHoliday = buildSchedule({ ...busy(), holidays: ["2026-11-27"] });
-    expect(lectures(friHoliday, "2026-11-27")).toBe(HOLIDAY_LECTURES); // a Friday holiday
+    expect(lectures(friHoliday, "2026-11-27")).toBe(FRIDAY_HOLIDAY_LECTURES); // a Friday holiday
+    expect(FRIDAY_HOLIDAY_LECTURES).toBe(3);
   });
 
   it("starts the next subject in a spare slot, but keeps its final on a day of its own", () => {
@@ -392,7 +394,7 @@ describe("daily lecture limit", () => {
 });
 
 describe("holidays", () => {
-  it("studies a holiday like a Friday: 3 lectures, but no weekly exam", () => {
+  it("studies a weekday holiday like a Friday: 4 lectures, but no weekly exam", () => {
     const s = buildSchedule(
       input({
         subjects: [subject("eng", 60)],
@@ -404,6 +406,7 @@ describe("holidays", () => {
     const day = s.days.find((d) => d.day === "2026-11-25")!;
     expect(day.capacity).toBe(14);
     expect(day.items.filter((i) => i.kind === "topic")).toHaveLength(HOLIDAY_LECTURES);
+    expect(HOLIDAY_LECTURES).toBe(4);
     expect(day.items.some((i) => i.kind.startsWith("weekly"))).toBe(false);
     expect(day.items.reduce((n, i) => n + i.cycles, 0)).toBe(14);
   });

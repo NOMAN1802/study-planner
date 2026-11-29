@@ -325,6 +325,26 @@ test.describe("work-station", () => {
     if (exams === 0) {
       await expect(page.getByRole("heading", { name: "Study session complete" })).toBeVisible();
       await expect(page.getByTestId("ws-session-complete")).toContainText("All ");
+
+      // Extra time: the next lecture in the plan is offered; ticking it counts for
+      // today, keeps it listed as an extra lecture and offers the one after it.
+      const extra = page.getByTestId("ws-extra-item");
+      await expect(extra).toHaveCount(1);
+      await expect(extra.first()).not.toHaveAttribute("data-done", "true");
+      const next = (await extra.first().locator("p").first().textContent())!.trim();
+      const before = (await page.getByTestId("ws-today-cycles").textContent())!;
+      const saved = serverActionDone(page);
+      await extra
+        .first()
+        .getByRole("checkbox", { name: `Mark ${next} as done` })
+        .check();
+      await saved;
+      await page.reload();
+      await expect(extra).toHaveCount(2);
+      await expect(extra.filter({ hasText: next })).toHaveAttribute("data-done", "true");
+      await expect(extra.nth(1)).not.toHaveAttribute("data-done", "true");
+      await expect(page.getByTestId("ws-today-cycles")).not.toHaveText(before);
+      await expect(page.getByRole("heading", { name: "Study session complete" })).toBeVisible();
     }
 
     await page.goto("/work-station/subjects");

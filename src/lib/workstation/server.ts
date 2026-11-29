@@ -77,6 +77,10 @@ export type WorkstationData = {
   /** Completed study cycles per local day (only days with any). */
   cyclesByDay: Record<string, number>;
   doneToday: number;
+  /** Lectures ticked done today on top of today's plan, in study order. */
+  extraToday: string[];
+  /** The next lecture in the plan after today's, offered as extra study once today is done. */
+  nextLectureId: string | null;
   /** Today's planned items, each ticked done or not (empty before the plan starts). */
   today: TodayItem[];
   /** The 7 days of the current week, in order. */
@@ -257,6 +261,13 @@ export async function getWorkstationData(
   // Today as it was planned this morning, before anything was ticked, so done
   // items stay on the list (ticked) instead of dropping off it.
   let todayList: TodayItem[] = [];
+  let extraToday: string[] = [];
+  // From what is left now: the first lecture planned after today.
+  const nextLectureId =
+    schedule.days
+      .filter((d) => d.day > today)
+      .flatMap((d) => d.items)
+      .find((i) => i.kind === "topic" && i.topicId)?.topicId ?? null;
   if (today >= plan.startDay) {
     const doneTodayIds = new Set(
       subjects.flatMap((s) => s.topics.filter((t) => t.doneDay === today).map((t) => t.id)),
@@ -280,6 +291,10 @@ export async function getWorkstationData(
     const planned = morning.days[0]?.day === today ? morning.days[0] : undefined;
     if (planned) {
       schedule.days = schedule.days.map((d) => (d.day === today ? planned : d));
+      const plannedIds = new Set(planned.items.map((i) => i.topicId));
+      extraToday = subjects.flatMap((s) =>
+        s.topics.filter((t) => t.doneDay === today && !plannedIds.has(t.id)).map((t) => t.id),
+      );
       todayList = todayItems(planned.items, {
         doneTopicIds: new Set(
           subjects.flatMap((s) => s.topics.filter((t) => t.done).map((t) => t.id)),
@@ -311,6 +326,8 @@ export async function getWorkstationData(
     cyclesByDay,
     doneToday,
     today: todayList,
+    extraToday,
+    nextLectureId,
     week: Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)),
   };
 }
