@@ -258,6 +258,28 @@ test.describe("work-station", () => {
     await expect(first.getByTestId("practice-feedback")).toHaveText(/^(Correct\.|Wrong — )/);
     await expect(page.getByTestId("practice-tally")).toContainText(/1 (correct|wrong)/);
 
+    // Question Bank: lectures with questions link to practice on all their questions, from
+    // Today and Subjects.
+    await page.goto("/work-station");
+    await expect(
+      page
+        .getByTestId("ws-item")
+        .filter({ hasText: "Lit 01: Literary Terms" })
+        .getByTestId("ws-question-bank"),
+    ).toHaveAttribute("href", /^\/work-station\/practice\?topic=[0-9a-f-]+&n=all&from=today$/);
+    await page.goto("/work-station/subjects");
+    await subjectCard(page, "English Literature + Grammar")
+      .getByTestId("ws-topic")
+      .filter({ hasText: "Lit 01: Literary Terms" })
+      .getByTestId("ws-question-bank")
+      .click();
+    await expect(page).toHaveURL(/\/work-station\/practice\?topic=[0-9a-f-]+&n=all&from=subjects$/);
+    await expect(page.getByRole("heading", { name: "Lit 01: Literary Terms" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "All" })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByTestId("practice-question").nth(2)).toBeVisible();
+    await page.getByRole("link", { name: "Subjects", exact: true }).first().click();
+    await expect(page).toHaveURL(/\/work-station\/subjects$/);
+
     await page.goto("/dashboard");
     await expect(page.getByTestId("panel-exams").getByTestId("exam-count")).toHaveText(
       "1 real exam",

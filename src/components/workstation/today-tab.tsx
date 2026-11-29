@@ -205,7 +205,13 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
                           {plural(item.cycles, "hour")}
                         </span>
                         {topic && (item.kind === "topic" || item.kind === "daily") ? (
-                          <LectureLinks parts={topic.parts} topicId={topic.id} book={topic.book} />
+                          <LectureLinks
+                            parts={topic.parts}
+                            topicId={topic.id}
+                            book={topic.book}
+                            questions={topic.questions}
+                            from="today"
+                          />
                         ) : null}
                       </p>
                     </div>

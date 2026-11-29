@@ -206,19 +206,26 @@ export type ExamQuestion = {
   source: string | null;
 };
 
-/** Random questions from the chosen lectures, with answers: practice is checked as you go. */
+/**
+ * Questions from the chosen lectures, with answers: practice is checked as you
+ * go. A number picks that many at random; "all" is the whole bank in book order.
+ */
 export async function getPracticeQuestions(
   user: CurrentUser,
   lectures: readonly LectureRef[],
-  count: number,
+  count: number | "all",
 ): Promise<ExamQuestion[]> {
   const pool = await poolFor(user.id, lectures);
   const byId = new Map(pool.map((q) => [q.id, q]));
-  return pickQuestions(
-    pool.map((q) => q.id),
-    new Map(),
-    count,
-  ).map((id) => {
+  const ids =
+    count === "all"
+      ? pool.map((q) => q.id).sort((a, b) => a.localeCompare(b, "en", { numeric: true }))
+      : pickQuestions(
+          pool.map((q) => q.id),
+          new Map(),
+          count,
+        );
+  return ids.map((id) => {
     const q = byId.get(id)!;
     return {
       id: q.id,

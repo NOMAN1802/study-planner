@@ -31,6 +31,8 @@ export type WsTopic = {
   spentCycles: number;
   /** Chapters of the lecture book covering this lecture, when there is one. */
   book: string | null;
+  /** Questions in the bank for this lecture, offered as "Question Bank" practice (0 = no link). */
+  questions: number;
 };
 export type WsSubject = {
   id: string;
@@ -120,7 +122,7 @@ export async function getWorkstationData(
   const tz = user.timezone;
   const taskIds = plan.subjects.map((s) => s.taskId);
   const since = parseLocalDateTime(`${addDays(plan.startDay, -7)}T00:00`, tz) ?? at;
-  const [slots, sessions] = await Promise.all([
+  const [slots, sessions, bankCounts] = await Promise.all([
     getRoutineSlots(user.id),
     // Cycles from the study timer, which is gone: kept so earlier days keep their totals.
     prisma.pomodoroSession.findMany({
@@ -133,7 +135,15 @@ export async function getWorkstationData(
       },
       select: { taskId: true, topicId: true, startedAt: true },
     }),
+    prisma.question.groupBy({
+      by: ["subject", "lecture"],
+      where: { OR: [{ ownerId: null }, { ownerId: user.id }] },
+      _count: { _all: true },
+    }),
   ]);
+  const bankCount = new Map(
+    bankCounts.map((c) => [`${c.subject}\u0000${c.lecture}`, c._count._all]),
+  );
 
   const now = localNow(at, tz);
   const today = now.dayKey;
@@ -158,6 +168,7 @@ export async function getWorkstationData(
       doneDay: t.doneAt ? studyDayKeyOf(t.doneAt, tz) : null,
       spentCycles: spent.get(t.id) ?? 0,
       book: LECTURE_BOOK_SLICES[t.title]?.chapters ?? null,
+      questions: bankCount.get(`${s.name}\u0000${t.title}`) ?? 0,
     })),
   }));
 

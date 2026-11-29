@@ -169,7 +169,13 @@ function TopicRow({
           {topic.title}
         </p>
         <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-fg-muted">
-          <LectureLinks parts={topic.parts} topicId={topic.id} book={topic.book} />
+          <LectureLinks
+            parts={topic.parts}
+            topicId={topic.id}
+            book={topic.book}
+            questions={topic.questions}
+            from="subjects"
+          />
           {topic.done && topic.doneDay ? (
             <span data-testid="ws-topic-date">Done {formatDay(topic.doneDay)}</span>
           ) : finishDay ? (

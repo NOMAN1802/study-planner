@@ -15,6 +15,7 @@ const topic = (id: string, over: Partial<WsTopic> = {}): WsTopic => ({
   doneDay: null,
   spentCycles: 0,
   book: null,
+  questions: 0,
   ...over,
 });
 
