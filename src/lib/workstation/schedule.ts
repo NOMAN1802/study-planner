@@ -5,8 +5,8 @@
  *
  * Days 1…learningDays: subjects one at a time (in order), one vocabulary cycle
  * a day (10 new words Saturday–Thursday, revising the week's words on Friday),
- * LECTURES_PER_DAY lectures a day, Fridays included (HOLIDAY_LECTURES on
- * holidays, which follow the Friday routine), with the rest of the study
+ * LECTURES_PER_DAY lectures every day, Fridays and holidays included (holidays
+ * follow the Friday routine), with the rest of the study
  * session spent revising what was covered, weekly revision + exam on Fridays,
  * and a subject final day after each subject's last topic (its revision + final
  * exam, no lectures, the rest of the day off). Lecture slots left on a
@@ -25,10 +25,8 @@ export const WEEKLY_EXAM_CYCLES = 1;
 export const FINAL_REVISION_CYCLES = 2;
 export const FINAL_EXAM_CYCLES = 1;
 export const MOCK_CYCLES = 3;
-/** Lectures a day, Fridays included, however long each lecture is. */
+/** Lectures a day, Fridays and holidays included, however long each lecture is. */
 export const LECTURES_PER_DAY = 2;
-/** Lectures on a holiday, a Friday holiday too. */
-export const HOLIDAY_LECTURES = 3;
 /** New vocabulary words per word day (every day except Friday). */
 export const WORDS_PER_DAY = 10;
 /**
@@ -328,8 +326,8 @@ export function buildSchedule(input: ScheduleInput): Schedule {
     // Learning work: always first in line, even after the learning phase (overflow).
     // Lectures are capped per day; a subject's revision + final get a day of their own.
     // The cap counts lectures, not cycles: a lecture with little left still counts as one.
-    // Fridays get the usual 2; holidays (a Friday holiday too) get 3.
-    const lectureCap = holidays.has(day) ? HOLIDAY_LECTURES : LECTURES_PER_DAY;
+    // Every day gets the same 2, Fridays and holidays included.
+    const lectureCap = LECTURES_PER_DAY;
     const doneLectures = isToday ? (input.lecturesDoneToday ?? 0) : 0;
     let lectureLeft = Math.max(0, lectureCap - doneLectures);
     let lecturedOn: string | undefined;

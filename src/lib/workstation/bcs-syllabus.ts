@@ -49,10 +49,9 @@ export const REVISION_PLAN: readonly { subjects: readonly string[]; days: number
 ];
 export const REVISION_PLAN_DAYS = REVISION_PLAN.reduce((n, b) => n + b.days, 0);
 /**
- * 164 lectures (2 a day, Fridays too, 3 on holidays) plus 9 subject final days,
- * from a 24 Nov 2026 start with holidays 16 Dec, 25 Dec, 24 Jan and 21 Feb:
- * lectures end 21 Feb, leaving 2 spare days before the 15-day revision
- * (exam-ready 10 Mar 2027).
+ * 164 lectures (2 a day, every day: Fridays and holidays too) plus 9 lecture-free
+ * subject final days. The live plan restarted on 1 Dec 2026 with 4 lectures done:
+ * lectures end 27 Feb 2027 (89 days), then the 14-day revision (exam-ready 13 Mar 2027).
  */
 export const DEFAULT_LEARNING_DAYS = 92;
 
