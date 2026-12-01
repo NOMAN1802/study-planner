@@ -118,7 +118,7 @@ test.describe("work-station", () => {
       "English Literature + Grammar",
     );
     await expect(page.getByTestId("ws-plan-subject").nth(2)).toContainText("Math + Mental Ability");
-    await expect(page.getByText("92 learning + 14 revision days")).toBeVisible();
+    await expect(page.getByText("115 learning + 15 revision days")).toBeVisible();
     // Start day and plan length can change without losing progress.
     const plan = page.getByRole("form", { name: "Plan settings" });
     const startDay = await plan.getByLabel("First study day").inputValue();

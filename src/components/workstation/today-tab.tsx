@@ -43,6 +43,11 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
     ? data.today
     : (schedule.days[0]?.items ?? []);
   const progress = todayProgress(data.today);
+  // Extra time: once today's lectures are done (or the whole day, on a day
+  // without lectures), the next lecture in the plan is offered.
+  const todayLectures = data.today.filter((i) => i.kind === "topic");
+  const offerExtra =
+    started && (todayLectures.length > 0 ? todayLectures.every((i) => i.done) : progress.complete);
 
   const capacity = studyCyclesByWeekday(slots, data.isHoliday);
   const todayTarget = capacity[now.weekday];
@@ -225,7 +230,7 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
               })}
             </ul>
           )}
-          {started && progress.complete ? (
+          {offerExtra ? (
             <ExtraLectures
               ids={[...data.extraToday, ...(data.nextLectureId ? [data.nextLectureId] : [])]}
               topicById={topicById}
@@ -339,7 +344,7 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
 }
 
 /**
- * Once today's plan is done: lectures studied on top of it (ticked, can be
+ * Once today's lectures are done: lectures studied on top of them (ticked, can be
  * unticked) and the next lecture in the plan, to study with extra time. Ticking
  * it marks it done today, so the plan moves forward and the one after appears.
  */

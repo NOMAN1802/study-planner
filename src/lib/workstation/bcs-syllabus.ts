@@ -34,13 +34,13 @@ export const VOCABULARY_LECTURES: readonly SyllabusTopic[] = [
 
 /**
  * The revision phase, in order: whole days given to one subject (or two
- * sharing a day). Subjects are named as in BCS_SYLLABUS. Math gets 2 days:
- * its first falls on the 21 Feb 2027 holiday (a double study session).
+ * sharing a day). Subjects are named as in BCS_SYLLABUS. 15 days; Math, the
+ * longest subject, gets 3.
  */
 export const REVISION_PLAN: readonly { subjects: readonly string[]; days: number }[] = [
   { subjects: ["English Literature + Grammar"], days: 3 },
   { subjects: ["Bangla Literature + Grammar"], days: 2 },
-  { subjects: ["Math + Mental Ability"], days: 2 },
+  { subjects: ["Math + Mental Ability"], days: 3 },
   { subjects: ["International Affairs"], days: 2 },
   { subjects: ["Bangladesh Affairs"], days: 2 },
   { subjects: ["General Science"], days: 1 },
@@ -49,11 +49,12 @@ export const REVISION_PLAN: readonly { subjects: readonly string[]; days: number
 ];
 export const REVISION_PLAN_DAYS = REVISION_PLAN.reduce((n, b) => n + b.days, 0);
 /**
- * 164 lectures (2 a day, every day: Fridays and holidays too) plus 9 lecture-free
- * subject final days. The live plan restarted on 1 Dec 2026 with 4 lectures done:
- * lectures end 27 Feb 2027 (89 days), then the 14-day revision (exam-ready 13 Mar 2027).
+ * 164 lectures, 10 a week (1 Sunday–Wednesday, 2 on Thursday, Friday, Saturday
+ * and holidays) plus 9 lecture-free subject final days. The live plan started
+ * 1 Dec 2026 with 4 lectures done and holidays incl. Eid 7–14 Mar: lectures end
+ * 25 Mar 2027 (115 days), then the 15-day revision (exam-ready 9 Apr 2027).
  */
-export const DEFAULT_LEARNING_DAYS = 92;
+export const DEFAULT_LEARNING_DAYS = 115;
 
 export const BCS_SYLLABUS: readonly SyllabusSubject[] = [
   {
@@ -289,7 +290,7 @@ export const BCS_SYLLABUS: readonly SyllabusSubject[] = [
     isDaily: true,
     resourceFile: "English Vocabulary.pdf",
     topics: [
-      // 9 reference lectures, each behind ~8 word days (VOCAB_DAYS_PER_LECTURE).
+      // 9 reference lectures, each behind ~10 word days (VOCAB_DAYS_PER_LECTURE).
       // The Parts 9–10 video serves the last two.
       ...VOCABULARY_LECTURES,
     ],

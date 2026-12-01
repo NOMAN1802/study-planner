@@ -5,8 +5,9 @@
  *
  * Days 1…learningDays: subjects one at a time (in order), one vocabulary cycle
  * a day (10 new words Saturday–Thursday, revising the week's words on Friday),
- * LECTURES_PER_DAY lectures every day, Fridays and holidays included (holidays
- * follow the Friday routine), with the rest of the study
+ * WEEKDAY_LECTURES lectures Sunday–Wednesday and WEEKEND_LECTURES on Thursday,
+ * Friday, Saturday and holidays (10 a week; holidays follow the Friday routine), with
+ * the rest of the study
  * session spent revising what was covered, weekly revision + exam on Fridays,
  * and a subject final day after each subject's last topic (its revision + final
  * exam, no lectures, the rest of the day off). Lecture slots left on a
@@ -25,15 +26,26 @@ export const WEEKLY_EXAM_CYCLES = 1;
 export const FINAL_REVISION_CYCLES = 2;
 export const FINAL_EXAM_CYCLES = 1;
 export const MOCK_CYCLES = 3;
-/** Lectures a day, Fridays and holidays included, however long each lecture is. */
-export const LECTURES_PER_DAY = 2;
+/** Lectures on Sunday–Wednesday, however long each lecture is. */
+export const WEEKDAY_LECTURES = 1;
+/** Lectures on Thursday, Friday, Saturday and holidays (10 a week with the weekdays). */
+export const WEEKEND_LECTURES = 2;
+const THURSDAY = 4;
+const SATURDAY = 6;
+
+/** Planned lectures for a day. Extra ones done with spare time move the plan forward. */
+export function lecturesFor(weekday: number, holiday: boolean): number {
+  return holiday || weekday === THURSDAY || weekday === FRIDAY || weekday === SATURDAY
+    ? WEEKEND_LECTURES
+    : WEEKDAY_LECTURES;
+}
 /** New vocabulary words per word day (every day except Friday). */
 export const WORDS_PER_DAY = 10;
 /**
  * Word days each vocabulary lecture is the reference for: 9 lectures over the
- * ~71 word days of a 92-day learning phase (Fridays and final days have none).
+ * ~90 word days of a 115-day learning phase (Fridays and final days have none).
  */
-export const VOCAB_DAYS_PER_LECTURE = 8;
+export const VOCAB_DAYS_PER_LECTURE = 10;
 const WORD_DAYS_PER_WEEK = 6;
 /** Revision days give each subject a block of this many cycles before rotating. */
 export const REVISION_BLOCK = 4;
@@ -326,8 +338,8 @@ export function buildSchedule(input: ScheduleInput): Schedule {
     // Learning work: always first in line, even after the learning phase (overflow).
     // Lectures are capped per day; a subject's revision + final get a day of their own.
     // The cap counts lectures, not cycles: a lecture with little left still counts as one.
-    // Every day gets the same 2, Fridays and holidays included.
-    const lectureCap = LECTURES_PER_DAY;
+    // 1 on Sunday–Wednesday, 2 on Thursday, Friday, Saturday and holidays.
+    const lectureCap = lecturesFor(weekday, holidays.has(day));
     const doneLectures = isToday ? (input.lecturesDoneToday ?? 0) : 0;
     let lectureLeft = Math.max(0, lectureCap - doneLectures);
     let lecturedOn: string | undefined;
