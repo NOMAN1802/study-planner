@@ -67,24 +67,30 @@ model Profile {
   displayName  String?
   timezone     String   @default("UTC")
   weekStartsOn Int      @default(1)
+  /// Study reminders pushed to the phone: on/off and local times (minutes from midnight).
+  remindersOn  Boolean  @default(true)
+  morningMin   Int      @default(320)
+  eveningMin   Int      @default(1330)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  habits           Habit[]
-  habitLogs        HabitLog[]
-  tasks            Task[]
-  pomodoroConfigs  PomodoroConfig[]
-  pomodoroSessions PomodoroSession[]
-  timeBlocks       TimeBlock[]
-  studyPlan        StudyPlan?
-  routineSlots     RoutineSlot[]
-  questions        Question[]
-  habitDayNotes    HabitDayNote[]
-  moneyAccounts    MoneyAccount[]
-  moneyCategories  MoneyCategory[]
-  moneyEntries     MoneyEntry[]
-  debts            Debt[]
-  savingsGoals     SavingsGoal[]
+  habits            Habit[]
+  habitLogs         HabitLog[]
+  tasks             Task[]
+  pomodoroConfigs   PomodoroConfig[]
+  pomodoroSessions  PomodoroSession[]
+  timeBlocks        TimeBlock[]
+  studyPlan         StudyPlan?
+  routineSlots      RoutineSlot[]
+  questions         Question[]
+  habitDayNotes     HabitDayNote[]
+  moneyAccounts     MoneyAccount[]
+  moneyCategories   MoneyCategory[]
+  moneyEntries      MoneyEntry[]
+  debts             Debt[]
+  savingsGoals      SavingsGoal[]
+  pushSubscriptions PushSubscription[]
+  remindersSent     ReminderSent[]
 }
 
 model Habit {
@@ -529,4 +535,36 @@ model SavingsGoal {
   entries MoneyEntry[]
 
   @@index([userId])
+}
+
+/// A browser/phone that receives study reminders (Web Push).
+model PushSubscription {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  /// Shown in Settings, e.g. "Android · Chrome".
+  device    String?
+  lastError String?
+  createdAt DateTime @default(now())
+
+  user Profile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// One row per reminder sent, so each goes out once a day even if the scheduler fires twice.
+model ReminderSent {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  /// "morning" or "evening".
+  kind      String
+  /// Local study day, `YYYY-MM-DD`.
+  day       String
+  createdAt DateTime @default(now())
+
+  user Profile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, kind, day])
 }

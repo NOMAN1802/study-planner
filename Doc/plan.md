@@ -285,6 +285,36 @@ Rules: borrowing adds to an account but is not income, paying it back is not an 
 
 ---
 
+## Phase 14 — Phone push notifications (Android)
+
+Study reminders pushed to the phone even when the app is closed, built from the live plan. Android Chrome: works from the browser, best from the home-screen icon. Web Push only (no app store, no paid service). Times are local (profile timezone, Asia/Dhaka) and editable.
+
+| Reminder | When (default) | Message |
+|---|---|---|
+| Morning | 05:20, Saturday–Thursday and holidays | "📚 Today's 2 lectures" + their titles; on a subject final day "📝 Final exam today: <subject>" |
+| Evening | 22:10, Saturday–Thursday and holidays | what is still open: lectures not ticked, daily exam not taken; "✅ Done for today" when all is done; "N days behind: take an extra lecture" when the plan is behind |
+| Friday | 05:20 and 22:10 Friday | morning "📖 Friday: revise this week + weekly exam"; evening "Weekly exam + weekly check-in with Claude" (or "✅ Weekly exam done") |
+
+Exams are part of both reminders: the morning one names the subject final (100 questions, 60 min) on a final day and the weekly exam (50 questions, 30 min) on Friday, and says "then the daily exam" on lecture days; the evening one lists any daily, weekly or subject final exam not taken yet. Tapping a notification opens the Today page.
+
+Done alongside (same release):
+- [x] Tab and home-screen icon: an open book with an amber tick on the app's green (`app/icon.svg`, `favicon.ico`, `apple-icon.png`, 192/512 and maskable PNGs), replacing the Next.js default
+- [x] Vocabulary: 4 new words every day (Fridays and final days too) in a 30-minute office session that takes no study cycles; 9 vocabulary lectures at 12 word days each
+- [x] Plan page → "Weekly progress vs plan": lectures done each Saturday–Friday week against the plan as made on the start day, running total ahead/behind, daily exams taken, weekly exam score
+
+- [ ] Installable app: `app/manifest.ts` (name, `start_url` `/work-station`, standalone, theme colours, 192/512 px icons in `public/`), so Android offers "Install app" / "Add to home screen"
+- [ ] Service worker `public/sw.js`: shows a pushed notification and opens its link on tap; registered from the client (scope `/`, `updateViaCache: 'none'`)
+- [ ] Data (migration `push_notifications`, additive): `PushSubscription` (user, endpoint unique, p256dh, auth key, device label, created, last error) and reminder settings on `Profile` (on/off, morning and evening times in minutes); a `ReminderSent` row (user, kind, day) so each reminder goes out once a day even if the scheduler fires twice
+- [ ] Settings → "Phone notifications": "Turn on for this phone" (asks permission, saves the subscription), status per device, edit the two times, "Send a test notification", turn off (removes the subscription); short Android how-to
+- [ ] Sender: `web-push` with VAPID keys (`NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, set in local `.env` and Vercel production); route `/api/reminders/run` protected by `CRON_SECRET`: for each user, sends the reminders whose time has passed today and were not sent yet; drops subscriptions the push service reports as gone (404/410)
+- [ ] Scheduler: Supabase `pg_cron` + `pg_net` (same Supabase project, no new account) calls the route every 5 minutes; reminders arrive within 5 minutes of their time. Vercel Cron is not used: on the Hobby plan it runs once a day and only to within the hour
+- [ ] Pure, unit-tested message builder: today's lectures from the schedule, final days, Fridays, holidays, behind/ahead, all-done; "which reminders are due" for a time and timezone
+- [ ] Tests: unit (messages, due logic, once-a-day), route (rejects a wrong secret, sends once, removes a gone subscription with a mocked push service), component (settings states), e2e (settings section, turning on with a mocked push subscription, test notification request)
+
+**Gate:** all checks green on a production build, then deploy; then a real test notification on the phone.
+
+---
+
 ## Out of scope for v1
 
 Social features, team sharing, native mobile app, AI suggestions, calendar sync.

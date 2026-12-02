@@ -292,7 +292,7 @@ export const BCS_SYLLABUS: readonly SyllabusSubject[] = [
     isDaily: true,
     resourceFile: "English Vocabulary.pdf",
     topics: [
-      // 9 reference lectures, each behind ~10 word days (VOCAB_DAYS_PER_LECTURE).
+      // 9 reference lectures, each behind 12 word days (VOCAB_DAYS_PER_LECTURE).
       // The Parts 9–10 video serves the last two.
       ...VOCABULARY_LECTURES,
     ],

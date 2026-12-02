@@ -3,8 +3,8 @@
  * today across the routine's study cycles, so missed days push projections
  * out instead of leaving a stale timetable.
  *
- * Days 1…learningDays: subjects one at a time (in order), one vocabulary cycle
- * a day (10 new words Saturday–Thursday, revising the week's words on Friday),
+ * Days 1…learningDays: subjects one at a time (in order), 4 vocabulary words
+ * a day in a 30-minute office session (no study cycles),
  * DAILY_LECTURES lectures every day but Friday, holidays included (12 a week;
  * holidays follow the Friday routine; Friday itself has no lectures), with
  * the rest of the study
@@ -20,7 +20,13 @@
 import { addDays, weekdayOf } from "@/lib/planner";
 import { FRIDAY } from "@/lib/workstation/routine";
 
-export const DAILY_CYCLES = 1;
+/**
+ * Study cycles the daily vocabulary takes: none. It is a 30-minute session
+ * done at the office (VOCAB_MINUTES), outside the study session.
+ */
+export const DAILY_CYCLES = 0;
+/** Length of the daily vocabulary session, done at the office. */
+export const VOCAB_MINUTES = 30;
 export const WEEKLY_REVISION_CYCLES = 3;
 export const WEEKLY_EXAM_CYCLES = 1;
 export const FINAL_REVISION_CYCLES = 2;
@@ -41,14 +47,13 @@ export const FRIDAY_LECTURES = 0;
 export function lecturesFor(weekday: number): number {
   return weekday === FRIDAY ? FRIDAY_LECTURES : DAILY_LECTURES;
 }
-/** New vocabulary words per word day (every day except Friday). */
-export const WORDS_PER_DAY = 10;
+/** New vocabulary words every day of the plan (Fridays and final days too). */
+export const WORDS_PER_DAY = 4;
 /**
  * Word days each vocabulary lecture is the reference for: 9 lectures over the
- * ~90 word days of a 115-day learning phase (Fridays and final days have none).
+ * ~110 word days left of a 120-day plan.
  */
-export const VOCAB_DAYS_PER_LECTURE = 10;
-const WORD_DAYS_PER_WEEK = 6;
+export const VOCAB_DAYS_PER_LECTURE = 12;
 /** Revision days give each subject a block of this many cycles before rotating. */
 export const REVISION_BLOCK = 4;
 /** How far past the planned end overflowing work is still laid out. */
@@ -299,30 +304,19 @@ export function buildSchedule(input: ScheduleInput): Schedule {
       return cycles;
     };
 
-    // Daily subject (vocabulary) first, every day of the plan: 10 new words
-    // Saturday–Thursday, and a revision of the week's words on Friday.
-    // A subject's final day has no vocabulary either (its revision + final only).
-    const subjectFinalDay = phase === "learning" && queue.length > 0 && queue[0].kind !== "topic";
-    if (daily && !subjectFinalDay && !(isToday && input.dailyDoneToday)) {
-      if (weekday === FRIDAY) {
-        take({
-          kind: "daily",
-          cycles: DAILY_CYCLES,
-          label: `Vocabulary revision: this week's ${WORD_DAYS_PER_WEEK * WORDS_PER_DAY} words`,
-          subjectId: daily.id,
-        });
-      } else {
-        const topic = dailyTopicFor(daily, wordDays);
-        const first = wordDays * WORDS_PER_DAY + 1;
-        take({
-          kind: "daily",
-          cycles: DAILY_CYCLES,
-          label: `Words ${first}–${first + WORDS_PER_DAY - 1} · ${topic ? topic.title : daily.name}`,
-          subjectId: daily.id,
-          topicId: topic?.id,
-        });
-        wordDays += 1;
-      }
+    // Daily subject (vocabulary) first, every day of the plan: WORDS_PER_DAY new
+    // words in a 30-minute office session, so it takes no study cycles.
+    if (daily && !(isToday && input.dailyDoneToday)) {
+      const topic = dailyTopicFor(daily, wordDays);
+      const first = wordDays * WORDS_PER_DAY + 1;
+      items.push({
+        kind: "daily",
+        cycles: DAILY_CYCLES,
+        label: `Words ${first}–${first + WORDS_PER_DAY - 1} · ${topic ? topic.title : daily.name}`,
+        subjectId: daily.id,
+        topicId: topic?.id,
+      });
+      wordDays += 1;
     }
 
     // Friday reservations (learning phase only; revision days have their own shape).

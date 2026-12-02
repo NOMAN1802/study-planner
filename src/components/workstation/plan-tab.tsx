@@ -2,12 +2,18 @@ import { TriangleAlert } from "lucide-react";
 import { formatDay, isExam, plural } from "@/components/workstation/format";
 import { PlanLengthForm } from "@/components/workstation/plan-length-form";
 import { ResetPlan } from "@/components/workstation/reset-plan";
+import { WeeklyProgress } from "@/components/workstation/weekly-progress";
 import { Bar, Stat, StatStrip } from "@/components/workstation/ws-header";
 import type { WeekStart } from "@/lib/dates";
 import { addDays, startOfWeekKey, weekdayOf } from "@/lib/planner";
 import { cn } from "@/lib/utils";
 import { WEEKDAY_SHORT } from "@/lib/workstation/routine";
-import { DAILY_LECTURES, type PlanDay } from "@/lib/workstation/schedule";
+import {
+  DAILY_LECTURES,
+  VOCAB_MINUTES,
+  WORDS_PER_DAY,
+  type PlanDay,
+} from "@/lib/workstation/schedule";
 import type { WorkstationData } from "@/lib/workstation/server";
 
 /** The subject that takes most of a day's learning cycles, if any. */
@@ -105,6 +111,8 @@ export function PlanTab({
         </p>
       ) : null}
 
+      <WeeklyProgress weeks={data.progress} />
+
       <section
         aria-labelledby="subjects-plan-title"
         className="enter rounded-sm border border-border bg-surface"
@@ -167,8 +175,8 @@ export function PlanTab({
                 style={{ backgroundColor: daily.color }}
                 aria-hidden
               />
-              {daily.name}: 10 new words a day Saturday–Thursday, and revision of the week&apos;s 60
-              words on Friday.
+              {daily.name}: {WORDS_PER_DAY} new words every day, a {VOCAB_MINUTES}-minute session at
+              the office.
             </li>
           ) : null}
         </ol>

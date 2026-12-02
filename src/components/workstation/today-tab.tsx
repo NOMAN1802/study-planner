@@ -26,7 +26,7 @@ import {
   studyDaySlots,
   weekCycles,
 } from "@/lib/workstation/routine";
-import { cycleLabels, type PlanItem } from "@/lib/workstation/schedule";
+import { VOCAB_MINUTES, cycleLabels, type PlanItem } from "@/lib/workstation/schedule";
 import { todayProgress, type TodayItem } from "@/lib/workstation/today";
 import type { WorkstationData } from "@/lib/workstation/server";
 
@@ -207,7 +207,9 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
                       <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-fg-muted">
                         <span>{KIND_TEXT[item.kind]}</span>
                         <span className="font-mono tabular-nums">
-                          {plural(item.cycles, "hour")}
+                          {item.kind === "daily"
+                            ? `${VOCAB_MINUTES} min · at the office`
+                            : plural(item.cycles, "hour")}
                         </span>
                         {topic && (item.kind === "topic" || item.kind === "daily") ? (
                           <LectureLinks

@@ -1,10 +1,9 @@
 import type { CurrentUser } from "@/lib/auth";
 import { parseLocalDateTime } from "@/lib/dates";
-import { addDays, startOfWeekKey, weekdayOf } from "@/lib/planner";
+import { addDays, startOfWeekKey } from "@/lib/planner";
 import { prisma } from "@/lib/prisma";
 import {
   DAY_START_MIN,
-  FRIDAY,
   formatMinute,
   localNow,
   studyCyclesByWeekday,
@@ -13,9 +12,15 @@ import {
   type RoutineKind,
   type Slot,
 } from "@/lib/workstation/routine";
-import { buildSchedule, type PlanSubject, type Schedule } from "@/lib/workstation/schedule";
+import {
+  buildSchedule,
+  topicFinishDays,
+  type PlanSubject,
+  type Schedule,
+} from "@/lib/workstation/schedule";
 import type { ExamKind } from "@/schemas/workstation";
 import { REVISION_PLAN, type LecturePart } from "@/lib/workstation/bcs-syllabus";
+import { weeklyProgress, type WeekProgress } from "@/lib/workstation/progress";
 import { questionCount } from "@/lib/workstation/question-sources";
 import { LECTURE_BOOK_SLICES } from "@/lib/workstation/lecture-books";
 import { lectureParts } from "@/lib/workstation/lecture-parts";
@@ -86,6 +91,8 @@ export type WorkstationData = {
   today: TodayItem[];
   /** The 7 days of the current week, in order. */
   week: string[];
+  /** Lectures done against the plan as made on the start day, week by week (Saturday–Friday). */
+  progress: WeekProgress[];
 };
 
 export async function getRoutineSlots(userId: string): Promise<WsSlot[]> {
@@ -220,7 +227,7 @@ export async function getWorkstationData(
     if (dailyTaskIds.has(s.taskId)) vocabDays.add(studyDayKeyOf(s.startedAt, tz));
   }
   for (const c of plan.checks) if (c.key.startsWith("daily:")) vocabDays.add(c.day);
-  const wordDays = [...vocabDays].filter((d) => d >= plan.startDay && weekdayOf(d) !== FRIDAY);
+  const wordDays = [...vocabDays].filter((d) => d >= plan.startDay);
 
   const planSubjects: PlanSubject[] = subjects.map((s) => ({
     id: s.id,
@@ -311,6 +318,39 @@ export async function getWorkstationData(
     }
   }
 
+  // The plan as it was made on the start day (nothing done), to measure progress against.
+  const baseline = buildSchedule({
+    ...base,
+    subjects: planSubjects.map((s) => ({
+      ...s,
+      finalDone: false,
+      topics: s.topics.map((t) => ({ ...t, done: false, spentCycles: 0 })),
+    })),
+    today: plan.startDay,
+    doneToday: 0,
+    lecturesDoneToday: 0,
+    dailyDoneToday: false,
+    vocabDaysDone: 0,
+    weeklyExamDays: [],
+    mockDays: [],
+  });
+  const plannedByDay = new Map<string, number>();
+  for (const day of topicFinishDays(baseline.days).values()) {
+    plannedByDay.set(day, (plannedByDay.get(day) ?? 0) + 1);
+  }
+  const doneByDay = new Map<string, number>();
+  for (const t of lectures) {
+    if (t.doneDay) doneByDay.set(t.doneDay, (doneByDay.get(t.doneDay) ?? 0) + 1);
+  }
+  const progress = weeklyProgress({
+    startDay: plan.startDay,
+    lastDay: [...plannedByDay.keys()].sort().at(-1) ?? plan.startDay,
+    today,
+    plannedByDay,
+    doneByDay,
+    exams: finished,
+  });
+
   const weekStart = startOfWeekKey(today, user.weekStartsOn);
   return {
     plan: {
@@ -333,6 +373,7 @@ export async function getWorkstationData(
     extraToday,
     nextLectureId,
     week: Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)),
+    progress,
   };
 }
 

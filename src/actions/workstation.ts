@@ -189,7 +189,8 @@ export async function setTopicDone(topicId: string, done: boolean): Promise<Resu
 
 const checkSchema = z.object({
   key: z.string().regex(/^(daily|weekly-revision|subject-revision|revision):[0-9a-f-]*:\d{1,2}$/),
-  cycles: z.number().int().min(1).max(24),
+  // 0 for the vocabulary, a 30-minute office session outside the study cycles.
+  cycles: z.number().int().min(0).max(24),
   done: z.boolean(),
 });
 

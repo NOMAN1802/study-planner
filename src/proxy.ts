@@ -34,9 +34,10 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     {
-      // Everything except Next internals and static assets.
+      // Everything except Next internals, static assets, the service worker,
+      // the app manifest and the reminder scheduler (it has its own secret).
       source:
-        "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|xml)$).*)",
+        "/((?!_next/static|_next/image|favicon.ico|sw\\.js|manifest\\.webmanifest|api/reminders|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|xml)$).*)",
       // Not link prefetches: opening the phone menu prefetches every link at
       // once, and each would refresh the session in parallel and could cache a
       // redirect to /login for that link. Pages still check the user themselves.

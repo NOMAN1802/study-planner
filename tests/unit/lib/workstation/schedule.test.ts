@@ -65,13 +65,13 @@ const kinds = (s: ReturnType<typeof buildSchedule>, day: string) =>
   s.days.find((d) => d.day === day)?.items.map((i) => `${i.kind}:${i.cycles}`) ?? [];
 
 describe("buildSchedule", () => {
-  it("starts each day with one vocabulary cycle, then subjects in order", () => {
+  it("starts each day with the vocabulary (an office session, no study cycles), then subjects in order", () => {
     const s = buildSchedule(input());
     const first = s.days[0];
     expect(first.capacity).toBe(8);
-    expect(first.items[0]).toMatchObject({ kind: "daily", cycles: 1, topicId: "vocab-1" });
+    expect(first.items[0]).toMatchObject({ kind: "daily", cycles: 0, topicId: "vocab-1" });
     // 2 lectures (4 cycles), then the rest of the session revises ENG.
-    expect(kinds(s, "2026-11-21")).toEqual(["daily:1", "topic:2", "topic:2", "revision:3"]);
+    expect(kinds(s, "2026-11-21")).toEqual(["daily:0", "topic:2", "topic:2", "revision:4"]);
     expect(first.items.slice(1, 3).map((i) => i.topicId)).toEqual(["eng-1", "eng-2"]);
     expect(first.items[3]).toMatchObject({
       kind: "revision",
@@ -84,9 +84,9 @@ describe("buildSchedule", () => {
   it("gives a subject's revision and final exam a day of their own, with no lectures", () => {
     const s = buildSchedule(input());
     // Sunday: ENG's last two lectures, then revision.
-    expect(kinds(s, "2026-11-22")).toEqual(["daily:1", "topic:2", "topic:2", "revision:3"]);
-    // Monday: ENG final day; no vocabulary either, the rest of the day is free.
-    expect(kinds(s, "2026-11-23")).toEqual(["subject-revision:2", "subject-final:1"]);
+    expect(kinds(s, "2026-11-22")).toEqual(["daily:0", "topic:2", "topic:2", "revision:4"]);
+    // Monday: ENG final day (the office vocabulary still goes on); the rest of the day is free.
+    expect(kinds(s, "2026-11-23")).toEqual(["daily:0", "subject-revision:2", "subject-final:1"]);
     // Tuesday: the next subject starts.
     expect(s.days[3].items[1]).toMatchObject({ kind: "topic", topicId: "ban-1" });
     const eng = s.subjects.find((p) => p.subjectId === "eng");
@@ -196,23 +196,21 @@ describe("buildSchedule", () => {
     expect(s.subjects.map((p) => p.status)).toEqual(["done", "current"]);
   });
 
-  it("learns 10 new words Saturday–Thursday and revises the week's words on Friday", () => {
+  it("learns 4 new words every day, Friday included, outside the study cycles", () => {
     const s = buildSchedule(
       input({ subjects: [subject("vocab", 3, { isDaily: true }), subject("eng", 60)] }),
     );
     const daily = (day: string) =>
       s.days.find((d) => d.day === day)?.items.find((i) => i.kind === "daily");
-    // Sat 21 … Thu 26 = six word days, Fri 27 = revision, Sat 28 continues the count.
-    expect(daily("2026-11-21")).toMatchObject({ cycles: 1, topicId: "vocab-1" });
-    expect(daily("2026-11-21")?.label).toContain("Words 1–10");
-    expect(daily("2026-11-26")?.label).toContain("Words 51–60");
-    expect(daily("2026-11-27")?.cycles).toBe(1);
-    expect(daily("2026-11-27")?.topicId).toBeUndefined();
-    expect(daily("2026-11-27")?.label).toBe("Vocabulary revision: this week's 60 words");
-    expect(daily("2026-11-28")?.label).toContain("Words 61–70");
+    expect(daily("2026-11-21")).toMatchObject({ cycles: 0, topicId: "vocab-1" });
+    expect(daily("2026-11-21")?.label).toContain("Words 1–4");
+    expect(daily("2026-11-26")?.label).toContain("Words 21–24");
+    expect(daily("2026-11-27")).toMatchObject({ cycles: 0, topicId: "vocab-1" }); // Friday
+    expect(daily("2026-11-27")?.label).toContain("Words 25–28");
+    expect(daily("2026-11-28")?.label).toContain("Words 29–32");
   });
 
-  it("moves to the next vocabulary lecture every 10 word days", () => {
+  it("moves to the next vocabulary lecture every 12 word days", () => {
     const s = buildSchedule(
       input({ subjects: [subject("vocab", 9, { isDaily: true }), subject("eng", 60)] }),
     );
@@ -220,11 +218,11 @@ describe("buildSchedule", () => {
       .flatMap((d) => d.items)
       .filter((i) => i.kind === "daily" && i.topicId)
       .map((i) => i.topicId);
-    // Word days 1–10 → lecture 1, 11–20 → lecture 2, …; Fridays (revision) have none.
-    expect(topics.slice(0, 10)).toEqual(Array(10).fill("vocab-1"));
-    expect(topics[10]).toBe("vocab-2");
-    expect(topics[20]).toBe("vocab-3");
-    expect(topics[80]).toBe("vocab-9");
+    // Word days 1–12 → lecture 1, 13–24 → lecture 2, …; every day is a word day.
+    expect(topics.slice(0, 12)).toEqual(Array(12).fill("vocab-1"));
+    expect(topics[12]).toBe("vocab-2");
+    expect(topics[24]).toBe("vocab-3");
+    expect(topics[96]).toBe("vocab-9");
     // Already 12 word days done: today's words come from lecture 2.
     const later = buildSchedule(
       input({
@@ -243,18 +241,18 @@ describe("buildSchedule", () => {
     expect(past.days[0].items[0]).toMatchObject({ kind: "daily", topicId: "vocab-9" });
   });
 
-  it("has no vocabulary on a subject's final day", () => {
+  it("keeps the office vocabulary on a subject's final day", () => {
     const s = buildSchedule(
       input({ subjects: [subject("vocab", 9, { isDaily: true }), subject("eng", 2)] }),
     );
-    // Sat 21: ENG's 2 lectures; Sun 22: ENG final, with no words that day.
-    expect(kinds(s, "2026-11-22")).toEqual(["subject-revision:2", "subject-final:1"]);
-    expect(s.days[2].items.find((i) => i.kind === "daily")?.label).toContain("Words 11–20");
+    // Sat 21: ENG's 2 lectures; Sun 22: ENG final, and the day's 4 words.
+    expect(kinds(s, "2026-11-22")).toEqual(["daily:0", "subject-revision:2", "subject-final:1"]);
+    expect(s.days[2].items.find((i) => i.kind === "daily")?.label).toContain("Words 9–12");
   });
 
   it("continues the word count from vocabulary days already done", () => {
     const s = buildSchedule(input({ vocabDaysDone: 4 }));
-    expect(s.days[0].items[0].label).toContain("Words 41–50");
+    expect(s.days[0].items[0].label).toContain("Words 17–20");
   });
 
   it("lays out the real BCS syllabus (164 videos) at 12 lectures a week", () => {
