@@ -34,27 +34,30 @@ export const VOCABULARY_LECTURES: readonly SyllabusTopic[] = [
 
 /**
  * The revision phase, in order: whole days given to one subject (or two
- * sharing a day). Subjects are named as in BCS_SYLLABUS. 15 days; Math, the
- * longest subject, gets 3.
+ * sharing a day). Subjects are named as in BCS_SYLLABUS. 11 days: Math, the
+ * longest subject, gets 2, and the last 2 (no subjects) are full-syllabus
+ * revision with a mock test.
  */
 export const REVISION_PLAN: readonly { subjects: readonly string[]; days: number }[] = [
-  { subjects: ["English Literature + Grammar"], days: 3 },
-  { subjects: ["Bangla Literature + Grammar"], days: 2 },
-  { subjects: ["Math + Mental Ability"], days: 3 },
-  { subjects: ["International Affairs"], days: 2 },
-  { subjects: ["Bangladesh Affairs"], days: 2 },
+  { subjects: ["Math + Mental Ability"], days: 2 },
+  { subjects: ["English Literature + Grammar"], days: 1 },
+  { subjects: ["Bangla Literature + Grammar"], days: 1 },
+  { subjects: ["International Affairs"], days: 1 },
+  { subjects: ["Bangladesh Affairs"], days: 1 },
   { subjects: ["General Science"], days: 1 },
   { subjects: ["Computer & ICT"], days: 1 },
   { subjects: ["Geography", "Morality, Values & Good Governance"], days: 1 },
+  { subjects: [], days: 2 },
 ];
 export const REVISION_PLAN_DAYS = REVISION_PLAN.reduce((n, b) => n + b.days, 0);
 /**
- * 164 lectures, 10 a week (1 Sunday–Wednesday, 2 on Thursday, Friday, Saturday
- * and holidays) plus 9 lecture-free subject final days. The live plan started
- * 1 Dec 2026 with 4 lectures done and holidays incl. Eid 7–14 Mar: lectures end
- * 25 Mar 2027 (115 days), then the 15-day revision (exam-ready 9 Apr 2027).
+ * 164 lectures, 11 a week (1 Sunday–Tuesday, 2 on Wednesday–Saturday and
+ * holidays, 3 on Eid's first day) plus 9 lecture-free subject final days. The
+ * live plan started 1 Dec 2026 with 4 lectures done and holidays incl. Eid
+ * 7–14 Mar: 109 learning days, then the 11-day revision (120 days in all,
+ * exam-ready 30 Mar 2027).
  */
-export const DEFAULT_LEARNING_DAYS = 115;
+export const DEFAULT_LEARNING_DAYS = 109;
 
 export const BCS_SYLLABUS: readonly SyllabusSubject[] = [
   {

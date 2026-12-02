@@ -98,8 +98,8 @@ export function PlanTab({
         >
           <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
           <span>
-            At {WEEKDAY_LECTURES} lecture a day ({WEEKEND_LECTURES} on Thursday, Friday, Saturday
-            and holidays) the remaining lectures run {plural(-schedule.bufferDays, "day")} past the
+            At {WEEKDAY_LECTURES} lecture a day ({WEEKEND_LECTURES} on Wednesday–Saturday and
+            holidays) the remaining lectures run {plural(-schedule.bufferDays, "day")} past the
             learning phase. Add learning days, lower lecture estimates, or catch up on your off day.
           </span>
         </p>
