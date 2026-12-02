@@ -16,6 +16,7 @@ import {
 import { buildSchedule, type PlanSubject, type Schedule } from "@/lib/workstation/schedule";
 import type { ExamKind } from "@/schemas/workstation";
 import { REVISION_PLAN, type LecturePart } from "@/lib/workstation/bcs-syllabus";
+import { questionCount } from "@/lib/workstation/question-sources";
 import { LECTURE_BOOK_SLICES } from "@/lib/workstation/lecture-books";
 import { lectureParts } from "@/lib/workstation/lecture-parts";
 import { EXAM_CYCLES, todayItems, type ExamDone, type TodayItem } from "@/lib/workstation/today";
@@ -172,7 +173,10 @@ export async function getWorkstationData(
       doneDay: t.doneAt ? studyDayKeyOf(t.doneAt, tz) : null,
       spentCycles: spent.get(t.id) ?? 0,
       book: LECTURE_BOOK_SLICES[t.title]?.chapters ?? null,
-      questions: bankCount.get(`${s.name}\u0000${t.title}`) ?? 0,
+      questions: questionCount(
+        { subject: s.name, lecture: t.title },
+        (l) => bankCount.get(`${l.subject}\u0000${l.lecture}`) ?? 0,
+      ),
     })),
   }));
 

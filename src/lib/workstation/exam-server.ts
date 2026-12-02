@@ -14,6 +14,7 @@ import {
   type QuestionInfo,
   type TakenExamKind,
 } from "@/lib/workstation/exam";
+import { expandQuestionSources, questionCount } from "@/lib/workstation/question-sources";
 import { localNow, studyDayKeyOf } from "@/lib/workstation/routine";
 import type { ExamKind } from "@/schemas/workstation";
 
@@ -101,6 +102,8 @@ export async function getExamChoices(
     }),
   ]);
   const perLecture = new Map(counts.map((c) => [keyOf(c), c._count._all]));
+  // Lectures that borrow another lecture's questions count those (finals do not, to avoid doubling).
+  const countOf = (l: LectureRef) => perLecture.get(keyOf(l)) ?? 0;
 
   const finals = new Map<string, FinalChoice>();
   for (const t of topics) {
@@ -120,12 +123,12 @@ export async function getExamChoices(
 
   return {
     topics: topics
-      .filter((t) => (perLecture.get(keyOf(t)) ?? 0) > 0)
+      .filter((t) => questionCount(t, countOf) > 0)
       .map((t) => ({
         id: t.id,
         subject: t.subject,
         lecture: t.lecture,
-        questions: perLecture.get(keyOf(t)) ?? 0,
+        questions: questionCount(t, countOf),
         done: t.doneDay !== null,
         doneToday: t.doneDay === scope.today,
         doneThisWeek: t.doneDay !== null && week.has(t.doneDay),
@@ -149,7 +152,8 @@ export async function lecturesOf(user: CurrentUser, planId: string, topicIds: re
   return (await planTopics(planId, user.timezone)).filter((t) => wanted.has(t.id));
 }
 
-async function poolFor(userId: string, lectures: readonly LectureRef[]) {
+async function poolFor(userId: string, picked: readonly LectureRef[]) {
+  const lectures = expandQuestionSources(picked);
   if (lectures.length === 0) return [];
   const bySubject = new Map<string, string[]>();
   for (const l of lectures) {
