@@ -41,18 +41,15 @@ test.describe("work-station", () => {
     // Today: vocabulary first, then the first English lectures.
     await expect(page.getByRole("heading", { name: "Today's study" })).toBeVisible();
     const items = page.getByTestId("ws-item");
-    // Vocabulary: 10 new words Saturday–Thursday, the week's revision on Friday.
-    if (new Date(`${await browserToday(page)}T12:00:00Z`).getUTCDay() === 5)
-      await expect(items.first()).toContainText("Vocabulary revision: this week's 60 words");
-    else {
-      await expect(items.first()).toContainText("Words 1–10 · Vocabulary 01: Part 1");
-      // The word day links to the vocabulary lecture behind it.
-      await expect(items.first().getByRole("link", { name: /^Lecture/ })).toHaveAttribute(
-        "href",
-        "https://youtu.be/7EP3Cj57e40",
-      );
-      await expect(items.first().getByTestId("ws-book")).toBeVisible();
-    }
+    // Vocabulary: 4 new words every day, a 30-minute office session.
+    await expect(items.first()).toContainText("Words 1–4 · Vocabulary 01: Part 1");
+    await expect(items.first()).toContainText("30 min · at the office");
+    // The word day links to the vocabulary lecture behind it.
+    await expect(items.first().getByRole("link", { name: /^Lecture/ })).toHaveAttribute(
+      "href",
+      "https://youtu.be/7EP3Cj57e40",
+    );
+    await expect(items.first().getByTestId("ws-book")).toBeVisible();
     await expect(items.nth(1)).toContainText("Lit 01: Literary Terms");
     // Its lecture book pages open through the app (a signed link to private storage).
     await expect(items.nth(1).getByTestId("ws-book")).toHaveAttribute(
