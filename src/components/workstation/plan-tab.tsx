@@ -7,7 +7,7 @@ import type { WeekStart } from "@/lib/dates";
 import { addDays, startOfWeekKey, weekdayOf } from "@/lib/planner";
 import { cn } from "@/lib/utils";
 import { WEEKDAY_SHORT } from "@/lib/workstation/routine";
-import { type PlanDay, WEEKDAY_LECTURES, WEEKEND_LECTURES } from "@/lib/workstation/schedule";
+import { DAILY_LECTURES, type PlanDay } from "@/lib/workstation/schedule";
 import type { WorkstationData } from "@/lib/workstation/server";
 
 /** The subject that takes most of a day's learning cycles, if any. */
@@ -98,9 +98,9 @@ export function PlanTab({
         >
           <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
           <span>
-            At {WEEKDAY_LECTURES} lecture a day ({WEEKEND_LECTURES} on Wednesday–Saturday and
-            holidays) the remaining lectures run {plural(-schedule.bufferDays, "day")} past the
-            learning phase. Add learning days, lower lecture estimates, or catch up on your off day.
+            At {DAILY_LECTURES} lectures a day (none on Friday) the remaining lectures run{" "}
+            {plural(-schedule.bufferDays, "day")} past the learning phase. Catch up with extra
+            lectures from the Today page once today&apos;s are done, or add learning days.
           </span>
         </p>
       ) : null}

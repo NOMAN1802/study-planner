@@ -235,6 +235,7 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
               ids={[...data.extraToday, ...(data.nextLectureId ? [data.nextLectureId] : [])]}
               topicById={topicById}
               subjectById={subjectById}
+              behind={schedule.bufferDays < 0 ? -schedule.bufferDays : 0}
             />
           ) : null}
         </section>
@@ -347,13 +348,17 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
  * Once today's lectures are done: lectures studied on top of them (ticked, can be
  * unticked) and the next lecture in the plan, to study with extra time. Ticking
  * it marks it done today, so the plan moves forward and the one after appears.
+ * When the plan is behind, the same list is how to catch up.
  */
 function ExtraLectures({
   ids,
   topicById,
   subjectById,
+  behind,
 }: {
   ids: readonly string[];
+  /** Days the lectures run past the learning phase (0 when on time). */
+  behind: number;
   topicById: ReadonlyMap<string, WorkstationData["subjects"][number]["topics"][number]>;
   subjectById: ReadonlyMap<string, WorkstationData["subjects"][number]>;
 }) {
@@ -370,7 +375,9 @@ function ExtraLectures({
     >
       <header className="px-4 pt-3 pb-1 sm:px-5">
         <h3 id="extra-title" className="text-sm font-medium text-fg">
-          Extra time? Study the next lecture
+          {behind > 0
+            ? `${plural(behind, "day")} behind: catch up with the next lecture`
+            : "Extra time? Study the next lecture"}
         </h3>
         <p className="mt-0.5 text-xs text-fg-muted">
           Tick it once it&apos;s done: it counts for today and the plan moves forward.

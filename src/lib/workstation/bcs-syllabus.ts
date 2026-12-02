@@ -34,30 +34,29 @@ export const VOCABULARY_LECTURES: readonly SyllabusTopic[] = [
 
 /**
  * The revision phase, in order: whole days given to one subject (or two
- * sharing a day). Subjects are named as in BCS_SYLLABUS. 11 days: Math, the
- * longest subject, gets 2, and the last 2 (no subjects) are full-syllabus
- * revision with a mock test.
+ * sharing a day). Subjects are named as in BCS_SYLLABUS. 18 days: Math, the
+ * longest subject, gets 3, and the last 3 (no subjects) are full-syllabus
+ * revision with mock tests.
  */
 export const REVISION_PLAN: readonly { subjects: readonly string[]; days: number }[] = [
-  { subjects: ["Math + Mental Ability"], days: 2 },
-  { subjects: ["English Literature + Grammar"], days: 1 },
-  { subjects: ["Bangla Literature + Grammar"], days: 1 },
-  { subjects: ["International Affairs"], days: 1 },
-  { subjects: ["Bangladesh Affairs"], days: 1 },
-  { subjects: ["General Science"], days: 1 },
+  { subjects: ["Math + Mental Ability"], days: 3 },
+  { subjects: ["English Literature + Grammar"], days: 2 },
+  { subjects: ["Bangla Literature + Grammar"], days: 2 },
+  { subjects: ["International Affairs"], days: 2 },
+  { subjects: ["Bangladesh Affairs"], days: 2 },
+  { subjects: ["General Science"], days: 2 },
   { subjects: ["Computer & ICT"], days: 1 },
   { subjects: ["Geography", "Morality, Values & Good Governance"], days: 1 },
-  { subjects: [], days: 2 },
+  { subjects: [], days: 3 },
 ];
 export const REVISION_PLAN_DAYS = REVISION_PLAN.reduce((n, b) => n + b.days, 0);
 /**
- * 164 lectures, 11 a week (1 Sunday–Tuesday, 2 on Wednesday–Saturday and
- * holidays, 3 on Eid's first day) plus 9 lecture-free subject final days. The
- * live plan started 1 Dec 2026 with 4 lectures done and holidays incl. Eid
- * 7–14 Mar: 109 learning days, then the 11-day revision (120 days in all,
- * exam-ready 30 Mar 2027).
+ * 164 lectures, 12 a week (2 a day, holidays included; none on Friday, which is
+ * the week's revision + weekly exam) plus 9 lecture-free subject final days.
+ * The live plan started 1 Dec 2026: lectures and finals end 12 Mar 2027 (102
+ * days), then the 18-day revision (120 days in all, exam-ready 30 Mar 2027).
  */
-export const DEFAULT_LEARNING_DAYS = 109;
+export const DEFAULT_LEARNING_DAYS = 102;
 
 export const BCS_SYLLABUS: readonly SyllabusSubject[] = [
   {

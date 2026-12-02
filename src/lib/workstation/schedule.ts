@@ -5,8 +5,8 @@
  *
  * Days 1…learningDays: subjects one at a time (in order), one vocabulary cycle
  * a day (10 new words Saturday–Thursday, revising the week's words on Friday),
- * WEEKDAY_LECTURES lectures Sunday–Tuesday and WEEKEND_LECTURES on Wednesday–
- * Saturday and holidays (11 a week; holidays follow the Friday routine), with
+ * DAILY_LECTURES lectures every day but Friday, holidays included (12 a week;
+ * holidays follow the Friday routine; Friday itself has no lectures), with
  * the rest of the study
  * session spent revising what was covered, weekly revision + exam on Fridays,
  * and a subject final day after each subject's last topic (its revision + final
@@ -26,19 +26,20 @@ export const WEEKLY_EXAM_CYCLES = 1;
 export const FINAL_REVISION_CYCLES = 2;
 export const FINAL_EXAM_CYCLES = 1;
 export const MOCK_CYCLES = 3;
-/** Lectures on Sunday–Tuesday, however long each lecture is. */
-export const WEEKDAY_LECTURES = 1;
-/** Lectures on Wednesday–Saturday and holidays (11 a week with the weekdays). */
-export const WEEKEND_LECTURES = 2;
-const WEDNESDAY = 3;
-/** Days (`YYYY-MM-DD`) with a set number of lectures: Eid ul-Fitr's first day gets 3. */
-export const LECTURE_DAY_OVERRIDES: Readonly<Record<string, number>> = { "2027-03-07": 3 };
+/**
+ * Lectures on every day but Friday, holidays included (12 a week), however
+ * long each lecture is.
+ */
+export const DAILY_LECTURES = 2;
+/** Friday has no lectures: the week's revision and the weekly exam. */
+export const FRIDAY_LECTURES = 0;
 
-/** Planned lectures for a day. Extra ones done with spare time move the plan forward. */
-export function lecturesFor(weekday: number, holiday: boolean, day?: string): number {
-  const override = day ? LECTURE_DAY_OVERRIDES[day] : undefined;
-  if (override !== undefined) return override;
-  return holiday || weekday >= WEDNESDAY ? WEEKEND_LECTURES : WEEKDAY_LECTURES;
+/**
+ * Planned lectures for a day. Extra ones done with spare time move the plan
+ * forward; missed ones push it out until caught up with extra lectures.
+ */
+export function lecturesFor(weekday: number): number {
+  return weekday === FRIDAY ? FRIDAY_LECTURES : DAILY_LECTURES;
 }
 /** New vocabulary words per word day (every day except Friday). */
 export const WORDS_PER_DAY = 10;
@@ -339,8 +340,8 @@ export function buildSchedule(input: ScheduleInput): Schedule {
     // Learning work: always first in line, even after the learning phase (overflow).
     // Lectures are capped per day; a subject's revision + final get a day of their own.
     // The cap counts lectures, not cycles: a lecture with little left still counts as one.
-    // 1 on Sunday–Tuesday, 2 on Wednesday–Saturday and holidays (3 on Eid's first day).
-    const lectureCap = lecturesFor(weekday, holidays.has(day), day);
+    // 2 every day (holidays too), none on Friday.
+    const lectureCap = lecturesFor(weekday);
     const doneLectures = isToday ? (input.lecturesDoneToday ?? 0) : 0;
     let lectureLeft = Math.max(0, lectureCap - doneLectures);
     let lecturedOn: string | undefined;
