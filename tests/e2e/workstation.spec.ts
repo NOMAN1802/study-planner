@@ -195,7 +195,7 @@ test.describe("work-station", () => {
     await done;
     await page.goto("/work-station");
     await expect(todayExam.getByTestId("today-exam-summary")).toHaveText(
-      /\d+ questions · 15 min · from 1 lecture done today/,
+      /\d+ questions · 15 min · from 1 lecture just finished · any time 08:30–23:00/,
     );
     await expect(todayExam.getByRole("button", { name: "Take today's exam" })).toBeEnabled();
     await page.goto("/work-station/exams");

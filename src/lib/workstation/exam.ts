@@ -3,7 +3,7 @@
  * exam sizes, which questions to ask, marking and result statistics.
  *
  * | Exam          | Questions | Time   | Drawn from                                         |
- * | Daily         | 20        | 15 min | topics picked (default: lectures done today)       |
+ * | Daily         | 20        | 15 min | topics picked (default: lectures just finished)    |
  * | Weekly        | 50        | 30 min | topics picked (default: lectures done this week)   |
  * | Subject final | 100       | 60 min | every lecture of the subject                       |
  *
@@ -22,6 +22,40 @@ export const EXAM_SPEC: Record<TakenExamKind, { questions: number; minutes: numb
   WEEKLY: { questions: 50, minutes: 30 },
   SUBJECT_FINAL: { questions: 100, minutes: 60 },
 };
+
+/**
+ * Exams are taken at any time in this local window (08:30–23:00), after the
+ * morning's lecture book. Shown as guidance; nothing is blocked outside it.
+ */
+export const EXAM_WINDOW = { startMin: 8 * 60 + 30, endMin: 23 * 60 } as const;
+
+/**
+ * A lecture's book is finished the next morning, before the study day turns at
+ * 08:30, so its daily exam is taken in the following study day. A lecture is
+ * due for the daily exam when it was finished in this study day or the one
+ * before, and that day has no daily exam yet.
+ */
+export function dailyExamDue(
+  doneDay: string | null,
+  days: { today: string; yesterday: string },
+  dailyExamDays: ReadonlySet<string>,
+): boolean {
+  if (doneDay !== days.today && doneDay !== days.yesterday) return false;
+  return !dailyExamDays.has(doneDay);
+}
+
+/**
+ * The study day a daily exam counts for: the latest study day its lectures were
+ * finished in, when that is this study day or the one before; otherwise today.
+ */
+export function dailyExamDay(
+  days: { today: string; yesterday: string },
+  doneDays: readonly (string | null)[],
+): string {
+  if (doneDays.includes(days.today)) return days.today;
+  if (doneDays.includes(days.yesterday)) return days.yesterday;
+  return days.today;
+}
 
 export const MARK_CORRECT = 1;
 export const MARK_WRONG = -0.5;

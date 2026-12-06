@@ -10,6 +10,7 @@ import {
   SUBMIT_GRACE_MS,
   TAKEN_EXAM_KINDS,
   applyAnswers,
+  dailyExamDay,
   deadlineOf,
   markExam,
   parseRecords,
@@ -94,12 +95,13 @@ export async function startExam(
   }
 
   // A final covers every lecture of its subject; daily and weekly exams the topics picked.
+  const picked = kind === "SUBJECT_FINAL" ? [] : await lecturesOf(user, plan.id, topicIds);
   const lectures =
     kind === "SUBJECT_FINAL" && subject
       ? (
           await prisma.topic.findMany({ where: { subjectId: subject.id }, select: { title: true } })
         ).map((t) => ({ subject: subject.name, lecture: t.title }))
-      : await lecturesOf(user, plan.id, topicIds);
+      : picked;
   const ids = await pickExamQuestions(user, plan.id, kind, lectures);
   if (ids.length === 0) {
     return {
@@ -110,12 +112,21 @@ export async function startExam(
     };
   }
 
+  const scope = examScope(user, now);
   const exam = await prisma.studyExam.create({
     data: {
       planId: plan.id,
       kind,
       subjectId: subject?.id ?? null,
-      day: examScope(user, now).today,
+      // A daily exam counts for the day its lectures were finished (their book is
+      // done the next morning, before the day turns); other exams for today.
+      day:
+        kind === "DAILY"
+          ? dailyExamDay(
+              scope,
+              picked.map((t) => t.doneDay),
+            )
+          : scope.today,
       questions: ids.map((id) => ({ id, chosen: null })),
       total: ids.length,
       startedAt: now,

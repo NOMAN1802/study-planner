@@ -2,7 +2,10 @@ import { readFileSync, existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   EXAM_SPEC,
+  EXAM_WINDOW,
   applyAnswers,
+  dailyExamDay,
+  dailyExamDue,
   examStats,
   markExam,
   parseRecords,
@@ -27,6 +30,34 @@ describe("exam sizes", () => {
       WEEKLY: { questions: 50, minutes: 30 },
       SUBJECT_FINAL: { questions: 100, minutes: 60 },
     });
+  });
+});
+
+describe("daily exam after the morning's lecture book", () => {
+  // Monday's lecture book is read Tuesday 05:30–08:30 (still Monday's study day);
+  // the exam is taken after 08:30, in Tuesday's study day.
+  const days = { today: "2026-12-08", yesterday: "2026-12-07" };
+
+  it("is taken any time 08:30–23:00", () => {
+    expect(EXAM_WINDOW).toEqual({ startMin: 510, endMin: 1380 });
+  });
+
+  it("covers lectures finished this study day or the one before, without a daily exam", () => {
+    const none = new Set<string>();
+    expect(dailyExamDue("2026-12-07", days, none)).toBe(true);
+    expect(dailyExamDue("2026-12-08", days, none)).toBe(true);
+    expect(dailyExamDue("2026-12-06", days, none)).toBe(false);
+    expect(dailyExamDue(null, days, none)).toBe(false);
+    // Monday's daily exam already taken: Monday's lecture is no longer due.
+    expect(dailyExamDue("2026-12-07", days, new Set(["2026-12-07"]))).toBe(false);
+    expect(dailyExamDue("2026-12-08", days, new Set(["2026-12-07"]))).toBe(true);
+  });
+
+  it("counts for the day its lectures were finished", () => {
+    expect(dailyExamDay(days, ["2026-12-07"])).toBe("2026-12-07");
+    expect(dailyExamDay(days, ["2026-12-07", "2026-12-08"])).toBe("2026-12-08");
+    // Older lectures picked by hand: today.
+    expect(dailyExamDay(days, ["2026-12-01", null])).toBe("2026-12-08");
   });
 });
 

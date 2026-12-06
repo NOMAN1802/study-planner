@@ -6,16 +6,20 @@ import { useActionState } from "react";
 import { startExam, type StartExamState } from "@/actions/exam";
 import { Button } from "@/components/ui/button";
 import { secondaryLink } from "@/components/workstation/format";
-import { EXAM_SPEC } from "@/lib/workstation/exam";
+import { EXAM_SPEC, EXAM_WINDOW } from "@/lib/workstation/exam";
+import { formatMinute } from "@/lib/workstation/routine";
 import type { ExamChoices } from "@/lib/workstation/exam-server";
 
 /**
- * One-click daily exam on the lectures ticked done today (the same default as
- * the Exams tab, where other topics can be picked).
+ * One-click daily exam on the lectures just finished: ticked done (lecture book
+ * read) in this study day or the one before, with no daily exam yet — the same
+ * default as the Exams tab, where other topics can be picked. Taken any time
+ * 08:30–23:00.
  */
 export function TodayExam({ choices }: { choices: ExamChoices }) {
   const [state, action, pending] = useActionState<StartExamState, FormData>(startExam, {});
-  const today = choices.topics.filter((t) => t.doneToday);
+  const today = choices.topics.filter((t) => t.dailyDue);
+  const examHours = `${formatMinute(EXAM_WINDOW.startMin)}–${formatMinute(EXAM_WINDOW.endMin)}`;
   const available = today.reduce((n, t) => n + t.questions, 0);
   const questions = Math.min(available, EXAM_SPEC.DAILY.questions);
 
@@ -37,8 +41,8 @@ export function TodayExam({ choices }: { choices: ExamChoices }) {
               : questions > 0
                 ? `${questions} questions · ${EXAM_SPEC.DAILY.minutes} min · from ${today.length} ${
                     today.length === 1 ? "lecture" : "lectures"
-                  } done today`
-                : "Tick today's lectures done (ones with questions in the bank) to unlock it"}
+                  } just finished · any time ${examHours}`
+                : "Tick a lecture done once its lecture book is read (ones with questions in the bank) to unlock it"}
           </p>
         </div>
       </div>

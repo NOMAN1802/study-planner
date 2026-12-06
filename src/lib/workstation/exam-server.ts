@@ -3,6 +3,7 @@ import { addDays, startOfWeekKey } from "@/lib/planner";
 import { prisma } from "@/lib/prisma";
 import {
   EXAM_SPEC,
+  dailyExamDue,
   deadlineOf,
   examStats,
   parseRecords,
@@ -21,11 +22,15 @@ import type { ExamKind } from "@/schemas/workstation";
 /** Questions visible to a user: the shared bank plus any of their own. */
 const visibleTo = (userId: string) => ({ OR: [{ ownerId: null }, { ownerId: userId }] });
 
-/** The current study day and its week, in the user's timezone. */
+/** The current study day, the one before and the week, in the user's timezone. */
 export function examScope(user: CurrentUser, at = new Date()) {
   const today = localNow(at, user.timezone).dayKey;
   const weekStart = startOfWeekKey(today, user.weekStartsOn);
-  return { today, week: Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)) };
+  return {
+    today,
+    yesterday: addDays(today, -1),
+    week: Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)),
+  };
 }
 
 type PlanTopic = LectureRef & { id: string; subjectId: string; doneDay: string | null };
@@ -60,6 +65,8 @@ export type TopicChoice = {
   questions: number;
   done: boolean;
   doneToday: boolean;
+  /** Finished in this study day or the one before, with no daily exam yet (see dailyExamDue). */
+  dailyDue: boolean;
   doneThisWeek: boolean;
 };
 
@@ -88,7 +95,7 @@ export async function getExamChoices(
 ): Promise<ExamChoices> {
   const scope = examScope(user, at);
   const week = new Set(scope.week);
-  const [topics, counts, open] = await Promise.all([
+  const [topics, counts, open, dailies] = await Promise.all([
     planTopics(planId, user.timezone),
     prisma.question.groupBy({
       by: ["subject", "lecture"],
@@ -100,7 +107,12 @@ export async function getExamChoices(
       orderBy: { startedAt: "desc" },
       select: { id: true, kind: true, startedAt: true, durationSec: true },
     }),
+    prisma.studyExam.findMany({
+      where: { planId, kind: "DAILY", day: { in: [scope.today, scope.yesterday] } },
+      select: { day: true },
+    }),
   ]);
+  const dailyExamDays = new Set(dailies.map((e) => e.day));
   const perLecture = new Map(counts.map((c) => [keyOf(c), c._count._all]));
   // Lectures that borrow another lecture's questions count those (finals do not, to avoid doubling).
   const countOf = (l: LectureRef) => perLecture.get(keyOf(l)) ?? 0;
@@ -131,6 +143,7 @@ export async function getExamChoices(
         questions: questionCount(t, countOf),
         done: t.doneDay !== null,
         doneToday: t.doneDay === scope.today,
+        dailyDue: dailyExamDue(t.doneDay, scope, dailyExamDays),
         doneThisWeek: t.doneDay !== null && week.has(t.doneDay),
       })),
     finals: [...finals.values()],

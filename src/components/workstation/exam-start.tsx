@@ -13,7 +13,7 @@ import { EXAM_LABEL } from "@/schemas/workstation";
 type Kind = "DAILY" | "WEEKLY";
 
 const defaultsFor = (kind: Kind, topics: readonly TopicChoice[]) =>
-  new Set(topics.filter((t) => (kind === "DAILY" ? t.doneToday : t.doneThisWeek)).map((t) => t.id));
+  new Set(topics.filter((t) => (kind === "DAILY" ? t.dailyDue : t.doneThisWeek)).map((t) => t.id));
 
 /** A checklist of lectures, grouped by subject, posting `name` for each one ticked. */
 function TopicPicker({
