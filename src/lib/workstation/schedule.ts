@@ -4,14 +4,14 @@
  * out instead of leaving a stale timetable.
  *
  * Days 1…learningDays: subjects one at a time (in order), 4 vocabulary words
- * a day in a 30-minute office session (no study cycles),
- * DAILY_LECTURES lectures every day but Friday, holidays included (12 a week;
- * holidays follow the Friday routine; Friday itself has no lectures), with
- * the rest of the study
- * session spent revising what was covered, weekly revision + exam on Fridays,
- * and a subject final day after each subject's last topic (its revision + final
- * exam, no lectures, the rest of the day off). Lecture slots left on a
- * subject's last lecture day go to the next subject's first lectures.
+ * a day in a 30-minute office session (no study cycles), one lecture a day
+ * Saturday–Thursday and two on Friday and on holidays (lecturesFor), with the
+ * rest of the study session spent revising what was covered (the question
+ * bank). Fridays also hold the weekly revision + exam, except on a holiday.
+ * A subject's final takes no day of its own: it replaces the weekly exam on
+ * the first regular Friday after its last lecture, and the next subject's
+ * lectures go on meanwhile. Finals still waiting when the learning phase ends
+ * are taken on the last of the subject's revision days.
  * The next revisionDays: whole days per subject following the revision plan
  * when one is given, otherwise (and after it) rotating revision with a mock
  * test every second day. Learning work that does not fit spills into the
@@ -19,9 +19,10 @@
  *
  * Side-track subjects (Math + Mental Ability) run alongside, outside the
  * subject order: SIDE_DAY_HOURS a day, every day (an hour at the office on
- * office days, the rest from the study routine), SIDE_LECTURE_HOURS a lecture,
- * and SIDE_FULL_DAY_HOURS a day (one lecture) once the other lectures and
- * finals are done. They have no subject final.
+ * office days, the rest from the study routine, at the end of the day),
+ * SIDE_HOLIDAY_HOURS on holidays, SIDE_LECTURE_HOURS a lecture, and
+ * SIDE_FULL_DAY_HOURS a day (one lecture) once the other lectures are done.
+ * Their final is taken on the last of their revision days.
  */
 import { addDays, weekdayOf } from "@/lib/planner";
 import { FRIDAY } from "@/lib/workstation/routine";
@@ -38,19 +39,19 @@ export const WEEKLY_EXAM_CYCLES = 1;
 export const FINAL_REVISION_CYCLES = 2;
 export const FINAL_EXAM_CYCLES = 1;
 export const MOCK_CYCLES = 3;
-/**
- * Lectures on every day but Friday, holidays included (12 a week), however
- * long each lecture is.
- */
-export const DAILY_LECTURES = 2;
-/** Friday has no lectures: the week's revision and the weekly exam. */
-export const FRIDAY_LECTURES = 0;
+/** Lectures Saturday–Thursday, however long each lecture is. */
+export const DAILY_LECTURES = 1;
+/** Friday: two lectures, then the weekly exam (or a subject final). */
+export const FRIDAY_LECTURES = 2;
+/** Holidays (a Friday one too): two lectures and no weekly exam. */
+export const HOLIDAY_LECTURES = 2;
 
 /**
  * Planned lectures for a day. Extra ones done with spare time move the plan
  * forward; missed ones push it out until caught up with extra lectures.
  */
-export function lecturesFor(weekday: number): number {
+export function lecturesFor(weekday: number, holiday = false): number {
+  if (holiday) return HOLIDAY_LECTURES;
   return weekday === FRIDAY ? FRIDAY_LECTURES : DAILY_LECTURES;
 }
 /** New vocabulary words every day of the plan (Fridays and final days too). */
@@ -64,9 +65,11 @@ export const VOCAB_DAYS_PER_LECTURE = 12;
 export const SIDE_LECTURE_HOURS = 6;
 /** Side-track hours a day while the other subjects still have lectures. */
 export const SIDE_DAY_HOURS = 2;
+/** Side-track hours on a holiday (double volume). */
+export const SIDE_HOLIDAY_HOURS = 4;
 /** Of those, hours studied at the office on office days (no study cycles). */
 export const SIDE_OFFICE_HOURS = 1;
-/** Side-track hours a day once the other subjects' lectures and finals are done. */
+/** Side-track hours a day once the other subjects' lectures are done. */
 export const SIDE_FULL_DAY_HOURS = SIDE_LECTURE_HOURS;
 /** Revision days give each subject a block of this many cycles before rotating. */
 export const REVISION_BLOCK = 4;
@@ -205,24 +208,30 @@ function learningQueue(subjects: readonly PlanSubject[]): Work[] {
         topicId: t.id,
       });
     }
-    if (!s.finalDone && s.topics.length > 0) {
-      queue.push({
-        learning: true,
-        kind: "subject-revision",
-        cycles: FINAL_REVISION_CYCLES,
-        label: `${s.name} — revision`,
-        subjectId: s.id,
-      });
-      queue.push({
-        learning: true,
-        kind: "subject-final",
-        cycles: FINAL_EXAM_CYCLES,
-        label: `${s.name} — final exam`,
-        subjectId: s.id,
-      });
-    }
+    queue.push(...finalWork(s));
   }
   return queue;
+}
+
+/** A subject's revision + final exam, unless the final is done. */
+function finalWork(s: PlanSubject): Work[] {
+  if (s.finalDone || s.topics.length === 0) return [];
+  return [
+    {
+      learning: true,
+      kind: "subject-revision",
+      cycles: FINAL_REVISION_CYCLES,
+      label: `${s.name} — revision`,
+      subjectId: s.id,
+    },
+    {
+      learning: true,
+      kind: "subject-final",
+      cycles: FINAL_EXAM_CYCLES,
+      label: `${s.name} — final exam`,
+      subjectId: s.id,
+    },
+  ];
 }
 
 type SideWork = { subjectId: string; topicId: string; title: string; hoursDone: number };
@@ -239,35 +248,6 @@ function sideQueue(subjects: readonly PlanSubject[], hoursDone: ScheduleInput["s
     }
   }
   return queue;
-}
-
-/**
- * On a subject's last lecture day, spend the lecture slots still free on the
- * next subject's first lectures, leaving the finished subject's revision and
- * final at the front of the queue for tomorrow. Returns lectures taken.
- */
-function fillWithNextSubject(
-  queue: Work[],
-  finishing: string | undefined,
-  slots: number,
-  take: (item: PlanItem) => number,
-): number {
-  // Only the finishing subject's revision + final may sit before the next lectures.
-  let j = 0;
-  while (j < queue.length && queue[j].kind !== "topic" && queue[j].subjectId === finishing) j++;
-  const next = queue[j]?.subjectId;
-  let taken = 0;
-  while (taken < slots && j < queue.length) {
-    const item = queue[j];
-    if (item.kind !== "topic" || item.subjectId !== next) break;
-    const used = take(item);
-    if (used <= 0) break;
-    taken += 1;
-    item.cycles -= used;
-    if (item.cycles > 0) break;
-    queue.splice(j, 1);
-  }
-  return taken;
 }
 
 /**
@@ -290,6 +270,16 @@ function revisionBlock(plan: ScheduleInput["revisionPlan"], n: number) {
   return undefined;
 }
 
+/** Revision day (1-based) a subject's pending final is due: the last of its first block. */
+function finalRevisionDay(plan: ScheduleInput["revisionPlan"], subjectId: string | undefined) {
+  let end = 0;
+  for (const block of plan ?? []) {
+    end += block.days;
+    if (subjectId && block.subjectIds.includes(subjectId)) return end;
+  }
+  return 1;
+}
+
 function phaseOf(index: number, learningDays: number, revisionDays: number): Phase {
   if (index <= learningDays) return "learning";
   if (index <= learningDays + revisionDays) return "revision";
@@ -309,7 +299,17 @@ export function buildSchedule(input: ScheduleInput): Schedule {
   const study = subjects.filter((s) => !s.isDaily);
   const queue = learningQueue(subjects);
   const side = sideQueue(subjects, input.sideHoursDone);
-  const remainingLearningCycles = queue.reduce((n, w) => n + w.cycles, 0);
+  // Finals (revision + exam) waiting for their day; side-track finals wait for
+  // the subject's revision days.
+  const pendingFinals: Work[] = subjects
+    .filter((s) => s.sideTrack && !s.isDaily)
+    .flatMap((s) => finalWork(s));
+  const remainingLearningCycles =
+    queue.reduce((n, w) => n + w.cycles, 0) + pendingFinals.reduce((n, w) => n + w.cycles, 0);
+  /** Moves the finals at the head of the queue (their subject's lectures are done) aside. */
+  const setFinalsAside = () => {
+    while (queue.length > 0 && queue[0].kind !== "topic") pendingFinals.push(queue.shift()!);
+  };
 
   const subjectName = new Map(subjects.map((s) => [s.id, s.name]));
   const days: PlanDay[] = [];
@@ -322,13 +322,15 @@ export function buildSchedule(input: ScheduleInput): Schedule {
     const phase = phaseOf(index, learningDays, revisionDays);
     if (
       phase === "overflow" &&
-      ((queue.length === 0 && side.length === 0) ||
+      ((queue.length === 0 && side.length === 0 && pendingFinals.length === 0) ||
         index > learningDays + revisionDays + MAX_OVERFLOW_DAYS)
     )
       break;
 
     const weekday = weekdayOf(day);
-    const holiday = holidays.has(day) && weekday !== FRIDAY;
+    const holiday = holidays.has(day);
+    // A regular Friday (not a holiday): the weekly exam, or a subject final instead.
+    const regularFriday = weekday === FRIDAY && !holiday;
     const fullCapacity =
       (holiday ? input.holidayCapacityByWeekday : input.capacityByWeekday)?.[weekday] ??
       input.capacityByWeekday[weekday] ??
@@ -360,16 +362,19 @@ export function buildSchedule(input: ScheduleInput): Schedule {
     }
 
     // Side track (Math): an hour at the office on office days, the rest from
-    // the routine; a whole lecture a day once the other lectures are done.
+    // the routine; double on holidays; a whole lecture a day once the other
+    // lectures are done. Its routine hours come last in the day.
+    const sideItems: PlanItem[] = [];
     if (side.length > 0) {
-      let hours = queue.length === 0 ? SIDE_FULL_DAY_HOURS : SIDE_DAY_HOURS;
+      let hours =
+        queue.length === 0 ? SIDE_FULL_DAY_HOURS : holiday ? SIDE_HOLIDAY_HOURS : SIDE_DAY_HOURS;
       let office = weekday !== FRIDAY && !holiday ? SIDE_OFFICE_HOURS : 0;
       while (hours > 0 && side.length > 0) {
         const atOffice = office > 0;
         if (!atOffice && free <= 0) break;
         const head = side[0];
         head.hoursDone += 1;
-        items.push({
+        (atOffice ? items : sideItems).push({
           kind: "side",
           cycles: atOffice ? 0 : 1,
           label: `${head.title} · hour ${head.hoursDone} of ${SIDE_LECTURE_HOURS}`,
@@ -385,54 +390,58 @@ export function buildSchedule(input: ScheduleInput): Schedule {
       }
     }
 
-    // Friday reservations (learning phase only; revision days have their own shape).
+    // Finals due today: on a regular Friday of the learning phase, those of the
+    // subjects finished before today (side tracks wait for revision); in the
+    // revision phase, on the last of the subject's revision days; past the
+    // plan, at once.
+    setFinalsAside();
+    const revisionDay = index - learningDays;
+    const finalsToday: Work[] = [];
+    for (let i = 0; i < pendingFinals.length;) {
+      const w = pendingFinals[i];
+      const isSide = subjects.some((s) => s.id === w.subjectId && s.sideTrack);
+      const due =
+        phase === "overflow" ||
+        (phase === "learning" && regularFriday && !isSide) ||
+        (phase === "revision" && revisionDay >= finalRevisionDay(input.revisionPlan, w.subjectId));
+      if (due) finalsToday.push(...pendingFinals.splice(i, 1));
+      else i += 1;
+    }
+
+    // Reservations, taken back after the lectures.
     const fridayReserve =
-      phase === "learning" && weekday === FRIDAY && !weeklyDone.has(day)
+      phase === "learning" && regularFriday && finalsToday.length === 0 && !weeklyDone.has(day)
         ? WEEKLY_REVISION_CYCLES + WEEKLY_EXAM_CYCLES
         : 0;
-    const block =
-      phase === "revision" ? revisionBlock(input.revisionPlan, index - learningDays) : undefined;
-    const mockDay = phase === "revision" && !block && (index - learningDays) % 2 === 0;
+    const finalsReserve = finalsToday.reduce((n, w) => n + w.cycles, 0);
+    const block = phase === "revision" ? revisionBlock(input.revisionPlan, revisionDay) : undefined;
+    const mockDay = phase === "revision" && !block && revisionDay % 2 === 0;
     const mockReserve = mockDay && !mockDone.has(day) ? MOCK_CYCLES : 0;
-    const reserve = Math.min(free, fridayReserve + mockReserve);
+    const reserve = Math.min(free, fridayReserve + finalsReserve + mockReserve);
     free -= reserve;
 
-    // Learning work: always first in line, even after the learning phase (overflow).
-    // Lectures are capped per day; a subject's revision + final get a day of their own.
+    // Lectures: always first in line, even after the learning phase (overflow).
     // The cap counts lectures, not cycles: a lecture with little left still counts as one.
-    // 2 every day (holidays too), none on Friday.
-    const lectureCap = lecturesFor(weekday);
+    const lectureCap = lecturesFor(weekday, holiday);
     const doneLectures = isToday ? (input.lecturesDoneToday ?? 0) : 0;
     let lectureLeft = Math.max(0, lectureCap - doneLectures);
     let lecturedOn: string | undefined;
-    let finalDay: string | undefined;
-    while (free > 0 && queue.length > 0) {
+    while (free > 0 && lectureLeft > 0 && queue.length > 0) {
       const head = queue[0];
-      let used: number;
-      if (head.kind === "topic") {
-        if (finalDay || lectureLeft <= 0) break;
-        used = take(head);
-        lectureLeft -= 1;
-        lecturedOn = head.subjectId;
-      } else {
-        if (lecturedOn !== undefined) {
-          // The subject's last lecture day: its revision + final wait for tomorrow,
-          // and any lecture slots left today start the next subject.
-          lectureLeft -= fillWithNextSubject(queue, head.subjectId, lectureLeft, take);
-          break;
-        }
-        // One subject's revision + final per day, even when the next subject's
-        // own final is already next in line.
-        if (finalDay !== undefined && head.subjectId !== finalDay) break;
-        used = take(head);
-        finalDay = head.subjectId;
-      }
+      const used = take(head);
+      lectureLeft -= 1;
+      lecturedOn = head.subjectId;
       head.cycles -= used;
       if (head.cycles <= 0) queue.shift();
       projectedLearningEnd = day;
+      // A subject's last lecture: its final waits for a later day.
+      setFinalsAside();
     }
 
     free += reserve;
+    for (const w of finalsToday) {
+      if (take(w) > 0 && phase !== "revision") projectedLearningEnd = day;
+    }
     if (fridayReserve > 0) {
       take({ kind: "weekly-revision", cycles: WEEKLY_REVISION_CYCLES, label: "Weekly revision" });
       take({ kind: "weekly-exam", cycles: WEEKLY_EXAM_CYCLES, label: "Weekly exam" });
@@ -443,7 +452,7 @@ export function buildSchedule(input: ScheduleInput): Schedule {
 
     // The rest of a lecture day's session revises the subject being covered.
     const reviseId = lecturedOn ?? queue[0]?.subjectId;
-    if (!finalDay && phase !== "revision" && queue.length > 0 && reviseId && free > 0) {
+    if (phase !== "revision" && queue.length > 0 && reviseId && free > 0) {
       take({
         kind: "revision",
         cycles: free,
@@ -453,7 +462,7 @@ export function buildSchedule(input: ScheduleInput): Schedule {
     }
 
     // Revision phase by subject: the day is split evenly between the block's subjects.
-    if (!finalDay && block && free > 0) {
+    if (block && free > 0) {
       const ids = block.subjectIds;
       const share = Math.floor(free / ids.length);
       const extra = free % ids.length;
@@ -468,7 +477,7 @@ export function buildSchedule(input: ScheduleInput): Schedule {
     }
 
     // Revision phase (or learning finished early): rotate through subjects in blocks.
-    if (!finalDay && (phase === "revision" || queue.length === 0) && study.length > 0) {
+    if ((phase === "revision" || queue.length === 0) && study.length > 0) {
       while (free > 0) {
         const s = study[revisionTurn % study.length];
         revisionTurn += 1;
@@ -481,6 +490,7 @@ export function buildSchedule(input: ScheduleInput): Schedule {
       }
     }
 
+    items.push(...sideItems);
     days.push({ day, phase, index, capacity: fullCapacity, items });
   }
 

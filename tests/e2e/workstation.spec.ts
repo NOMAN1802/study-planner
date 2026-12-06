@@ -50,10 +50,11 @@ test.describe("work-station", () => {
       "https://youtu.be/7EP3Cj57e40",
     );
     await expect(items.first().getByTestId("ws-book")).toBeVisible();
-    // Then the Math track: an hour at the office and an hour from the routine.
-    await expect(items.nth(1)).toContainText("গণিত ০১");
-    await expect(items.nth(1)).toContainText("hour 1 of 6");
-    await expect(items.nth(2)).toContainText("hour 2 of 6");
+    // The Math track: 2 hours (an office hour first; the routine hour ends the day).
+    const math = items.filter({ hasText: "গণিত ০১" });
+    await expect(math).toHaveCount(2);
+    await expect(math.first()).toContainText("hour 1 of 6");
+    await expect(math.last()).toContainText("hour 2 of 6");
     const lecture = items.filter({ hasText: "Lit 01: Literary Terms" });
     await expect(lecture).toHaveCount(1);
     // Its lecture book pages open through the app (a signed link to private storage).
@@ -120,7 +121,7 @@ test.describe("work-station", () => {
       "English Literature + Grammar",
     );
     await expect(page.getByTestId("ws-plan-subject").nth(2)).toContainText("Math + Mental Ability");
-    await expect(page.getByText("102 learning + 18 revision days")).toBeVisible();
+    await expect(page.getByText("103 learning + 18 revision days")).toBeVisible();
     // Start day and plan length can change without losing progress.
     const plan = page.getByRole("form", { name: "Plan settings" });
     const startDay = await plan.getByLabel("First study day").inputValue();

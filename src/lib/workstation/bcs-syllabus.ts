@@ -57,12 +57,13 @@ export const REVISION_PLAN: readonly { subjects: readonly string[]; days: number
 ];
 export const REVISION_PLAN_DAYS = REVISION_PLAN.reduce((n, b) => n + b.days, 0);
 /**
- * 164 lectures, 12 a week (2 a day, holidays included; none on Friday, which is
- * the week's revision + weekly exam) plus 9 lecture-free subject final days.
- * The live plan started 1 Dec 2026: lectures and finals end 12 Mar 2027 (102
- * days), then the 18-day revision (120 days in all, exam-ready 30 Mar 2027).
+ * Lectures: 1 a day Saturday–Thursday, 2 on Friday (with the weekly exam) and
+ * on holidays; Math runs alongside, 2 hours a day. Subject finals take no day
+ * of their own (Friday, or the subject's revision days). The live plan
+ * started 1 Dec 2026: lectures end 13 Mar 2027 (103 days), then the 18-day
+ * revision (exam-ready 31 Mar 2027).
  */
-export const DEFAULT_LEARNING_DAYS = 102;
+export const DEFAULT_LEARNING_DAYS = 103;
 
 export const BCS_SYLLABUS: readonly SyllabusSubject[] = [
   {

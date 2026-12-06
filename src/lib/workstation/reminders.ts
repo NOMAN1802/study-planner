@@ -84,10 +84,12 @@ export function reminderMessage(kind: ReminderKind, ctx: ReminderContext): Remin
 
   if (kind === "morning") {
     if (final) {
+      // On a Friday the final replaces the weekly exam; the lectures still happen.
       return {
         title: `📝 Final exam today: ${subjectOf(final.label)}`,
         body: lines(
-          `No lectures today. Revise ${subjectOf(final.label)}, then take the subject final (${exam("SUBJECT_FINAL")}).`,
+          ...lectures.map((l, i) => `${i + 1}. ${l.label}`),
+          `${lectures.length > 0 ? "Then revise" : "Revise"} ${subjectOf(final.label)} and take the subject final (${exam("SUBJECT_FINAL")}).`,
           vocabLine,
         ),
         url: TODAY_URL,
@@ -98,7 +100,9 @@ export function reminderMessage(kind: ReminderKind, ctx: ReminderContext): Remin
         title: `📚 Today's ${lectures.length} lecture${lectures.length === 1 ? "" : "s"}`,
         body: lines(
           ...lectures.map((l, i) => `${i + 1}. ${l.label}`),
-          `Then the daily exam (${exam("DAILY")}).`,
+          weekly
+            ? `Then the weekly revision + weekly exam (${exam("WEEKLY")}).`
+            : `Then the daily exam (${exam("DAILY")}).`,
           vocabLine,
           paceLine(ctx.bufferDays),
         ),

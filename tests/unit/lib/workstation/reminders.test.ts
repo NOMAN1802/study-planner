@@ -73,6 +73,40 @@ describe("reminderMessage — morning", () => {
     expect(m.body).toContain("100 questions, 60 min");
   });
 
+  it("keeps Friday's lectures in a final-day reminder", () => {
+    const m = reminderMessage(
+      "morning",
+      ctx({
+        weekday: 5,
+        items: [
+          item("topic", "Bangla 01"),
+          item("topic", "Bangla 02"),
+          item("subject-revision", "English Literature + Grammar — revision"),
+          item("subject-final", "English Literature + Grammar — final exam"),
+        ],
+      }),
+    )!;
+    expect(m.title).toBe("📝 Final exam today: English Literature + Grammar");
+    expect(m.body).toContain("1. Bangla 01");
+    expect(m.body).toContain("Then revise English Literature + Grammar and take the subject final");
+  });
+
+  it("lists Friday's lectures, then the weekly exam", () => {
+    const m = reminderMessage(
+      "morning",
+      ctx({
+        weekday: 5,
+        items: [
+          item("topic", "Bangla 01"),
+          item("weekly-revision", "Weekly revision"),
+          item("weekly-exam", "Weekly exam"),
+        ],
+      }),
+    )!;
+    expect(m.body).toContain("1. Bangla 01");
+    expect(m.body).toContain("Then the weekly revision + weekly exam");
+  });
+
   it("announces Friday's weekly revision and weekly exam", () => {
     const m = reminderMessage(
       "morning",
