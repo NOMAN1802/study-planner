@@ -3,7 +3,8 @@
  * the day's plan is done when:
  * - a lecture: the lecture is ticked done (Topic.doneAt);
  * - an exam (weekly, subject final, mock): a result is recorded that day;
- * - anything else (vocabulary, revision): a StudyCheck row exists for its key.
+ * - anything else (vocabulary, revision, a side-track hour): a StudyCheck row
+ *   exists for its key.
  */
 import type { ItemKind, PlanItem } from "@/lib/workstation/schedule";
 
@@ -34,6 +35,8 @@ export function itemKeys(items: readonly PlanItem[]): string[] {
   const seen = new Map<string, number>();
   return items.map((item) => {
     if (item.kind === "topic" && item.topicId) return `topic:${item.topicId}`;
+    // Side-track hours are keyed by lecture and hour, so they count across days.
+    if (item.kind === "side" && item.topicId) return `side:${item.topicId}:${item.hour ?? 0}`;
     const base = `${item.kind}:${item.subjectId ?? ""}`;
     const n = seen.get(base) ?? 0;
     seen.set(base, n + 1);

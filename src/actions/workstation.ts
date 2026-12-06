@@ -16,6 +16,7 @@ import {
   type RoutineKind,
 } from "@/lib/workstation/routine";
 import { getRoutineSlots } from "@/lib/workstation/server";
+import { SIDE_LECTURE_HOURS } from "@/lib/workstation/schedule";
 import {
   estimateSchema,
   examSchema,
@@ -171,7 +172,7 @@ async function ownedTopic(userId: string, topicId: string) {
   if (!idSchema.safeParse(topicId).success) return null;
   return prisma.topic.findFirst({
     where: { id: topicId, subject: { plan: { userId } } },
-    select: { id: true },
+    select: { id: true, doneAt: true },
   });
 }
 
@@ -188,7 +189,9 @@ export async function setTopicDone(topicId: string, done: boolean): Promise<Resu
 }
 
 const checkSchema = z.object({
-  key: z.string().regex(/^(daily|weekly-revision|subject-revision|revision):[0-9a-f-]*:\d{1,2}$/),
+  key: z
+    .string()
+    .regex(/^(daily|weekly-revision|subject-revision|revision|side):[0-9a-f-]*:\d{1,2}$/),
   // 0 for the vocabulary, a 30-minute office session outside the study cycles.
   cycles: z.number().int().min(0).max(24),
   done: z.boolean(),
@@ -211,8 +214,28 @@ export async function setItemDone(key: string, cycles: number, done: boolean): P
   } else {
     await prisma.studyCheck.deleteMany({ where: { planId: plan.id, day, key: parsed.data.key } });
   }
+  if (parsed.data.key.startsWith("side:")) await syncSideLecture(user.id, plan.id, parsed.data.key);
   revalidate();
   return {};
+}
+
+/**
+ * A side-track (Math) lecture is done once all its hours are ticked, and not
+ * done again if one of them is unticked.
+ */
+async function syncSideLecture(userId: string, planId: string, key: string) {
+  const topicId = key.split(":")[1];
+  const topic = await ownedTopic(userId, topicId);
+  if (!topic) return;
+  const hours = await prisma.studyCheck.count({
+    where: { planId, key: { startsWith: `side:${topicId}:` } },
+  });
+  const done = hours >= SIDE_LECTURE_HOURS;
+  if (done === (topic.doneAt !== null)) return;
+  await prisma.topic.update({
+    where: { id: topic.id },
+    data: { doneAt: done ? new Date() : null },
+  });
 }
 
 export async function setTopicEstimate(topicId: string, value: unknown): Promise<Result> {

@@ -209,9 +209,14 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
                         <span className="font-mono tabular-nums">
                           {item.kind === "daily"
                             ? `${VOCAB_MINUTES} min · at the office`
-                            : plural(item.cycles, "hour")}
+                            : item.kind === "side"
+                              ? item.atOffice
+                                ? "1 hour · at the office"
+                                : "1 hour · routine"
+                              : plural(item.cycles, "hour")}
                         </span>
-                        {topic && (item.kind === "topic" || item.kind === "daily") ? (
+                        {topic &&
+                        (item.kind === "topic" || item.kind === "daily" || item.kind === "side") ? (
                           <LectureLinks
                             parts={topic.parts}
                             topicId={topic.id}

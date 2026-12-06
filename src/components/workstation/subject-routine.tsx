@@ -80,7 +80,7 @@ function RoutineList({ days, color }: { days: SubjectRoutineDay[]; color: string
           <ul className="flex min-w-0 flex-col gap-1">
             {d.items.map((item, i) => (
               <li
-                key={`${item.kind}-${item.topicId ?? i}`}
+                key={`${item.kind}-${item.topicId ?? i}-${item.hour ?? ""}`}
                 className="flex items-start gap-2 text-sm"
               >
                 <span
@@ -92,7 +92,7 @@ function RoutineList({ days, color }: { days: SubjectRoutineDay[]; color: string
                   aria-hidden
                 />
                 <span className="min-w-0 flex-1">
-                  {item.kind === "topic" ? (
+                  {item.kind === "topic" || item.kind === "side" ? (
                     item.label
                   ) : (
                     <span className={cn("font-medium", isExam(item.kind) && "text-fg")}>
@@ -101,7 +101,7 @@ function RoutineList({ days, color }: { days: SubjectRoutineDay[]; color: string
                   )}
                 </span>
                 <span className="shrink-0 font-mono text-xs text-fg-muted tabular-nums">
-                  {plural(item.cycles, "cycle")}
+                  {item.kind === "side" && item.atOffice ? "office" : plural(item.cycles, "cycle")}
                 </span>
               </li>
             ))}

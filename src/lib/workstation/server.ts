@@ -19,7 +19,11 @@ import {
   type Schedule,
 } from "@/lib/workstation/schedule";
 import type { ExamKind } from "@/schemas/workstation";
-import { REVISION_PLAN, type LecturePart } from "@/lib/workstation/bcs-syllabus";
+import {
+  REVISION_PLAN,
+  SIDE_TRACK_SUBJECTS,
+  type LecturePart,
+} from "@/lib/workstation/bcs-syllabus";
 import { weeklyProgress, type WeekProgress } from "@/lib/workstation/progress";
 import { questionCount } from "@/lib/workstation/question-sources";
 import { LECTURE_BOOK_SLICES } from "@/lib/workstation/lecture-books";
@@ -202,18 +206,23 @@ export async function getWorkstationData(
   const finished = exams.filter((e) => !e.inProgress);
 
   const lectures = subjects.filter((s) => !s.isDaily).flatMap((s) => s.topics);
+  // Side-track lectures (Math) are timed by their ticked hours, not their
+  // estimate, and do not use up the day's lecture allowance.
+  const mainLectures = subjects
+    .filter((s) => !s.isDaily && !SIDE_TRACK_SUBJECTS.has(s.name))
+    .flatMap((s) => s.topics);
   const dailyTaskIds = new Set(plan.subjects.filter((s) => s.isDaily).map((s) => s.taskId));
   const cyclesByDay = countCyclesByDay({
     timezone: tz,
     sessions,
-    lectures,
+    lectures: mainLectures,
     checks: plan.checks,
     exams: finished,
   });
   const doneToday = cyclesByDay[today] ?? 0;
 
   // Lectures studied today: ticked done today, plus older timer cycles on a lecture.
-  const studiedToday = new Set(lectures.filter((t) => t.doneDay === today).map((t) => t.id));
+  const studiedToday = new Set(mainLectures.filter((t) => t.doneDay === today).map((t) => t.id));
   for (const s of sessions) {
     if (s.topicId && !dailyTaskIds.has(s.taskId) && studyDayKeyOf(s.startedAt, tz) === today) {
       studiedToday.add(s.topicId);
@@ -229,11 +238,23 @@ export async function getWorkstationData(
   for (const c of plan.checks) if (c.key.startsWith("daily:")) vocabDays.add(c.day);
   const wordDays = [...vocabDays].filter((d) => d >= plan.startDay);
 
+  // Side-track hours (Math): one StudyCheck per hour, keyed `side:<topicId>:<hour>`.
+  const sideHours = (keepToday: boolean) => {
+    const out: Record<string, number> = {};
+    for (const c of plan.checks) {
+      if (!c.key.startsWith("side:") || (!keepToday && c.day === today)) continue;
+      const topicId = c.key.split(":")[1];
+      out[topicId] = (out[topicId] ?? 0) + 1;
+    }
+    return out;
+  };
+
   const planSubjects: PlanSubject[] = subjects.map((s) => ({
     id: s.id,
     name: s.name,
     color: s.color,
     isDaily: s.isDaily,
+    sideTrack: SIDE_TRACK_SUBJECTS.has(s.name),
     topics: s.topics,
     finalDone: finished.some((e) => e.kind === "SUBJECT_FINAL" && e.subjectId === s.id),
   }));
@@ -267,6 +288,7 @@ export async function getWorkstationData(
     vocabDaysDone: wordDays.length,
     weeklyExamDays: daysOf("WEEKLY", true),
     mockDays: daysOf("MOCK", true),
+    sideHoursDone: sideHours(true),
   });
 
   // Today as it was planned this morning, before anything was ticked, so done
@@ -298,6 +320,7 @@ export async function getWorkstationData(
       vocabDaysDone: wordDays.filter((d) => d !== today).length,
       weeklyExamDays: daysOf("WEEKLY", false),
       mockDays: daysOf("MOCK", false),
+      sideHoursDone: sideHours(false),
     });
     const planned = morning.days[0]?.day === today ? morning.days[0] : undefined;
     if (planned) {
@@ -425,6 +448,7 @@ export async function getStudyCyclesByDay(
       subjects: {
         select: {
           taskId: true,
+          name: true,
           isDaily: true,
           topics: {
             where: { doneAt: { not: null } },
@@ -460,7 +484,7 @@ export async function getStudyCyclesByDay(
     timezone: user.timezone,
     sessions,
     lectures: plan.subjects
-      .filter((s) => !s.isDaily)
+      .filter((s) => !s.isDaily && !SIDE_TRACK_SUBJECTS.has(s.name))
       .flatMap((s) => s.topics)
       .map((t) => ({
         id: t.id,

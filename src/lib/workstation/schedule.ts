@@ -16,6 +16,12 @@
  * when one is given, otherwise (and after it) rotating revision with a mock
  * test every second day. Learning work that does not fit spills into the
  * revision phase (and beyond) and is reported as overflow.
+ *
+ * Side-track subjects (Math + Mental Ability) run alongside, outside the
+ * subject order: SIDE_DAY_HOURS a day, every day (an hour at the office on
+ * office days, the rest from the study routine), SIDE_LECTURE_HOURS a lecture,
+ * and SIDE_FULL_DAY_HOURS a day (one lecture) once the other lectures and
+ * finals are done. They have no subject final.
  */
 import { addDays, weekdayOf } from "@/lib/planner";
 import { FRIDAY } from "@/lib/workstation/routine";
@@ -54,6 +60,14 @@ export const WORDS_PER_DAY = 4;
  * ~110 word days left of a 120-day plan.
  */
 export const VOCAB_DAYS_PER_LECTURE = 12;
+/** Hours of study each side-track lecture takes (lecture + practice). */
+export const SIDE_LECTURE_HOURS = 6;
+/** Side-track hours a day while the other subjects still have lectures. */
+export const SIDE_DAY_HOURS = 2;
+/** Of those, hours studied at the office on office days (no study cycles). */
+export const SIDE_OFFICE_HOURS = 1;
+/** Side-track hours a day once the other subjects' lectures and finals are done. */
+export const SIDE_FULL_DAY_HOURS = SIDE_LECTURE_HOURS;
 /** Revision days give each subject a block of this many cycles before rotating. */
 export const REVISION_BLOCK = 4;
 /** How far past the planned end overflowing work is still laid out. */
@@ -73,6 +87,8 @@ export type PlanSubject = {
   name: string;
   color: string;
   isDaily: boolean;
+  /** Studied alongside the subject order, a few hours a day (see SIDE_DAY_HOURS). */
+  sideTrack?: boolean;
   topics: PlanTopic[];
   finalDone: boolean;
 };
@@ -111,10 +127,13 @@ export type ScheduleInput = {
   /** Days that already have a recorded weekly exam / mock test. */
   weeklyExamDays: readonly string[];
   mockDays: readonly string[];
+  /** Hours already studied on side-track lectures, by topic id. */
+  sideHoursDone?: Readonly<Record<string, number>>;
 };
 
 export type ItemKind =
   | "topic"
+  | "side"
   | "daily"
   | "weekly-revision"
   | "weekly-exam"
@@ -129,6 +148,9 @@ export type PlanItem = {
   label: string;
   subjectId?: string;
   topicId?: string;
+  /** Side-track hour: which hour of the lecture (1-based), and whether it is at the office. */
+  hour?: number;
+  atOffice?: boolean;
 };
 
 export type Phase = "learning" | "revision" | "overflow";
@@ -171,7 +193,7 @@ type Work = PlanItem & { learning: true };
 function learningQueue(subjects: readonly PlanSubject[]): Work[] {
   const queue: Work[] = [];
   for (const s of subjects) {
-    if (s.isDaily) continue;
+    if (s.isDaily || s.sideTrack) continue;
     for (const t of s.topics) {
       if (t.done) continue;
       queue.push({
@@ -198,6 +220,22 @@ function learningQueue(subjects: readonly PlanSubject[]): Work[] {
         label: `${s.name} — final exam`,
         subjectId: s.id,
       });
+    }
+  }
+  return queue;
+}
+
+type SideWork = { subjectId: string; topicId: string; title: string; hoursDone: number };
+
+/** The side-track lectures still to study, in order, with the hours already spent. */
+function sideQueue(subjects: readonly PlanSubject[], hoursDone: ScheduleInput["sideHoursDone"]) {
+  const queue: SideWork[] = [];
+  for (const s of subjects) {
+    if (!s.sideTrack || s.isDaily) continue;
+    for (const t of s.topics) {
+      const spent = hoursDone?.[t.id] ?? 0;
+      if (t.done || spent >= SIDE_LECTURE_HOURS) continue;
+      queue.push({ subjectId: s.id, topicId: t.id, title: t.title, hoursDone: spent });
     }
   }
   return queue;
@@ -270,6 +308,7 @@ export function buildSchedule(input: ScheduleInput): Schedule {
   const daily = subjects.find((s) => s.isDaily);
   const study = subjects.filter((s) => !s.isDaily);
   const queue = learningQueue(subjects);
+  const side = sideQueue(subjects, input.sideHoursDone);
   const remainingLearningCycles = queue.reduce((n, w) => n + w.cycles, 0);
 
   const subjectName = new Map(subjects.map((s) => [s.id, s.name]));
@@ -283,7 +322,8 @@ export function buildSchedule(input: ScheduleInput): Schedule {
     const phase = phaseOf(index, learningDays, revisionDays);
     if (
       phase === "overflow" &&
-      (queue.length === 0 || index > learningDays + revisionDays + MAX_OVERFLOW_DAYS)
+      ((queue.length === 0 && side.length === 0) ||
+        index > learningDays + revisionDays + MAX_OVERFLOW_DAYS)
     )
       break;
 
@@ -317,6 +357,32 @@ export function buildSchedule(input: ScheduleInput): Schedule {
         topicId: topic?.id,
       });
       wordDays += 1;
+    }
+
+    // Side track (Math): an hour at the office on office days, the rest from
+    // the routine; a whole lecture a day once the other lectures are done.
+    if (side.length > 0) {
+      let hours = queue.length === 0 ? SIDE_FULL_DAY_HOURS : SIDE_DAY_HOURS;
+      let office = weekday !== FRIDAY && !holiday ? SIDE_OFFICE_HOURS : 0;
+      while (hours > 0 && side.length > 0) {
+        const atOffice = office > 0;
+        if (!atOffice && free <= 0) break;
+        const head = side[0];
+        head.hoursDone += 1;
+        items.push({
+          kind: "side",
+          cycles: atOffice ? 0 : 1,
+          label: `${head.title} · hour ${head.hoursDone} of ${SIDE_LECTURE_HOURS}`,
+          subjectId: head.subjectId,
+          topicId: head.topicId,
+          hour: head.hoursDone,
+          atOffice,
+        });
+        if (atOffice) office -= 1;
+        else free -= 1;
+        hours -= 1;
+        if (head.hoursDone >= SIDE_LECTURE_HOURS) side.shift();
+      }
     }
 
     // Friday reservations (learning phase only; revision days have their own shape).
@@ -441,6 +507,7 @@ function projectSubjects(subjects: readonly PlanSubject[], days: readonly PlanDa
       if (!item.subjectId) continue;
       if (
         item.kind !== "topic" &&
+        item.kind !== "side" &&
         item.kind !== "subject-revision" &&
         item.kind !== "subject-final"
       )
@@ -455,9 +522,11 @@ function projectSubjects(subjects: readonly PlanSubject[], days: readonly PlanDa
     .filter((s) => !s.isDaily)
     .map((s): SubjectProjection => {
       const doneTopics = s.topics.filter((t) => t.done).length;
-      const finished = s.finalDone && doneTopics === s.topics.length;
+      const finished = (s.finalDone || s.sideTrack) && doneTopics === s.topics.length;
       let status: SubjectProjection["status"] = "upcoming";
       if (finished) status = "done";
+      // A side track runs alongside the subject order: always current until done.
+      else if (s.sideTrack) status = "current";
       else if (!currentFound) {
         status = "current";
         currentFound = true;
@@ -490,6 +559,7 @@ export type SubjectRoutineDay = {
 
 const SUBJECT_KINDS: ReadonlySet<ItemKind> = new Set([
   "topic",
+  "side",
   "subject-revision",
   "subject-final",
   "revision",
@@ -509,7 +579,9 @@ export function subjectRoutine(days: readonly PlanDay[], subjectId: string): Sub
 export function topicFinishDays(days: readonly PlanDay[]): Map<string, string> {
   const out = new Map<string, string>();
   for (const d of days) {
-    for (const i of d.items) if (i.kind === "topic" && i.topicId) out.set(i.topicId, d.day);
+    for (const i of d.items) {
+      if ((i.kind === "topic" || i.kind === "side") && i.topicId) out.set(i.topicId, d.day);
+    }
   }
   return out;
 }

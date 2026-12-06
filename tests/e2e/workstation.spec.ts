@@ -50,9 +50,14 @@ test.describe("work-station", () => {
       "https://youtu.be/7EP3Cj57e40",
     );
     await expect(items.first().getByTestId("ws-book")).toBeVisible();
-    await expect(items.nth(1)).toContainText("Lit 01: Literary Terms");
+    // Then the Math track: an hour at the office and an hour from the routine.
+    await expect(items.nth(1)).toContainText("গণিত ০১");
+    await expect(items.nth(1)).toContainText("hour 1 of 6");
+    await expect(items.nth(2)).toContainText("hour 2 of 6");
+    const lecture = items.filter({ hasText: "Lit 01: Literary Terms" });
+    await expect(lecture).toHaveCount(1);
     // Its lecture book pages open through the app (a signed link to private storage).
-    await expect(items.nth(1).getByTestId("ws-book")).toHaveAttribute(
+    await expect(lecture.getByTestId("ws-book")).toHaveAttribute(
       "href",
       /^\/work-station\/book\/[0-9a-f-]+$/,
     );

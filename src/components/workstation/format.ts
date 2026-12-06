@@ -18,6 +18,7 @@ export function daysBetween(a: string, b: string): number {
 
 export const KIND_TEXT: Record<ItemKind, string> = {
   topic: "Lecture",
+  side: "Math track",
   daily: "Vocabulary",
   "weekly-revision": "Weekly revision",
   "weekly-exam": "Weekly exam",

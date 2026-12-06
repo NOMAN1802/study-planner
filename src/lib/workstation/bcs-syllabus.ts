@@ -33,6 +33,12 @@ export const VOCABULARY_LECTURES: readonly SyllabusTopic[] = [
 ];
 
 /**
+ * Subjects studied as a side track, a few hours every day alongside the
+ * subject order (see SIDE_DAY_HOURS in schedule.ts), instead of in turn.
+ */
+export const SIDE_TRACK_SUBJECTS: ReadonlySet<string> = new Set(["Math + Mental Ability"]);
+
+/**
  * The revision phase, in order: whole days given to one subject (or two
  * sharing a day). Subjects are named as in BCS_SYLLABUS. 18 days: Math, the
  * longest subject, gets 3, and the last 3 (no subjects) are full-syllabus

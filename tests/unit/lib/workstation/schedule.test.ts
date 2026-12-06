@@ -532,3 +532,92 @@ describe("topicFinishDays", () => {
     expect(m.size).toBe(2);
   });
 });
+
+describe("side track (Math)", () => {
+  const withMath = (over: Partial<ScheduleInput> = {}) =>
+    input({
+      subjects: [
+        subject("vocab", 3, { isDaily: true }),
+        subject("eng", 40),
+        subject("math", 3, { sideTrack: true }),
+        subject("ban", 2),
+      ],
+      ...over,
+    });
+  const side = (s: ReturnType<typeof buildSchedule>, day: string) =>
+    s.days
+      .find((d) => d.day === day)
+      ?.items.filter((i) => i.kind === "side")
+      .map((i) => `${i.topicId}#${i.hour}${i.atOffice ? "@office" : ""}:${i.cycles}`) ?? [];
+
+  it("is left out of the subject order: no lectures, revision or final in turn", () => {
+    const s = buildSchedule(withMath());
+    // It still gets revision days in the revision phase, like every subject.
+    const inTurn = s.days
+      .flatMap((d) => d.items)
+      .filter((i) => ["topic", "subject-revision", "subject-final"].includes(i.kind));
+    expect(inTurn.some((i) => i.subjectId === "math")).toBe(false);
+    expect(inTurn.some((i) => i.subjectId === "ban")).toBe(true);
+    expect(s.subjects.find((p) => p.subjectId === "math")?.status).toBe("current");
+  });
+
+  it("takes 2 hours a day: 1 at the office (no cycles) and 1 from the routine", () => {
+    const s = buildSchedule(withMath());
+    // Sat 21 Nov is an office day.
+    expect(side(s, "2026-11-21")).toEqual(["math-1#1@office:0", "math-1#2:1"]);
+    expect(side(s, "2026-11-22")).toEqual(["math-1#3@office:0", "math-1#4:1"]);
+    // The routine hour comes out of the day's study cycles.
+    const day = s.days[0];
+    expect(day.items.reduce((n, i) => n + i.cycles, 0)).toBe(day.capacity);
+  });
+
+  it("studies both hours at home on Fridays", () => {
+    const s = buildSchedule(withMath());
+    // Fri 27 Nov: Sat–Thu took 12 hours (lectures 1 and 2).
+    expect(side(s, "2026-11-27")).toEqual(["math-3#1:1", "math-3#2:1"]);
+  });
+
+  it("moves to the next lecture after 6 hours, mid-day if need be", () => {
+    const s = buildSchedule(withMath());
+    expect(side(s, "2026-11-23")).toEqual(["math-1#5@office:0", "math-1#6:1"]);
+    expect(side(s, "2026-11-24")).toEqual(["math-2#1@office:0", "math-2#2:1"]);
+    const partial = buildSchedule(withMath({ sideHoursDone: { "math-1": 5 } }));
+    expect(side(partial, "2026-11-21")).toEqual(["math-1#6@office:0", "math-2#1:1"]);
+  });
+
+  it("goes to a whole lecture a day once the other lectures and finals are done", () => {
+    const s = buildSchedule(
+      withMath({
+        subjects: [subject("eng", 1), subject("math", 3, { sideTrack: true })],
+      }),
+    );
+    // Sat: ENG 1; Sun: ENG final; Mon: nothing else left, so 6 Math hours.
+    expect(side(s, "2026-11-22")).toHaveLength(2);
+    expect(side(s, "2026-11-23")).toEqual([
+      "math-1#5@office:0",
+      "math-1#6:1",
+      "math-2#1:1",
+      "math-2#2:1",
+      "math-2#3:1",
+      "math-2#4:1",
+    ]);
+    expect(s.subjects.find((p) => p.subjectId === "math")?.projectedEnd).toBe("2026-11-25");
+  });
+
+  it("skips lectures already ticked done, or with all their hours", () => {
+    const math = subject("math", 3, { sideTrack: true });
+    math.topics[0].done = true;
+    const s = buildSchedule(
+      withMath({
+        subjects: [subject("eng", 40), math],
+        sideHoursDone: { "math-2": 6 },
+      }),
+    );
+    expect(side(s, "2026-11-21")).toEqual(["math-3#1@office:0", "math-3#2:1"]);
+  });
+
+  it("puts a side lecture's finish day in topicFinishDays", () => {
+    const s = buildSchedule(withMath());
+    expect(topicFinishDays(s.days).get("math-1")).toBe("2026-11-23");
+  });
+});
