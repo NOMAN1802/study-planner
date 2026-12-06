@@ -46,29 +46,33 @@ const hm = (h: number, m = 0) => h * 60 + m;
 
 const OFFICE_DAY: Omit<Slot, "weekday">[] = [
   { startMin: hm(5), endMin: hm(5, 30), kind: "PERSONAL", label: "Bath & prep" },
-  { startMin: hm(5, 30), endMin: hm(8, 30), kind: "STUDY", label: "Morning study" },
+  { startMin: hm(5, 30), endMin: hm(8, 30), kind: "STUDY", label: "Lecture book" },
   { startMin: hm(8, 30), endMin: hm(9), kind: "PERSONAL", label: "Commute" },
   { startMin: hm(9), endMin: hm(18), kind: "OFFICE", label: "Office" },
   { startMin: hm(18), endMin: hm(18, 50), kind: "PERSONAL", label: "Commute & rest" },
-  { startMin: hm(18, 50), endMin: hm(22, 50), kind: "STUDY", label: "Evening study" },
+  { startMin: hm(18, 50), endMin: hm(21, 50), kind: "STUDY", label: "Question bank" },
+  { startMin: hm(21, 50), endMin: hm(22, 50), kind: "STUDY", label: "Math" },
   { startMin: hm(22, 50), endMin: hm(23), kind: "PERSONAL", label: "Get ready for bed" },
 ];
 
 const HOLIDAY: Omit<Slot, "weekday">[] = [
   { startMin: hm(5), endMin: hm(5, 30), kind: "PERSONAL", label: "Bath & prep" },
-  { startMin: hm(5, 30), endMin: hm(12, 30), kind: "STUDY", label: "Morning study" },
+  { startMin: hm(5, 30), endMin: hm(8, 30), kind: "STUDY", label: "Lecture book" },
+  { startMin: hm(8, 30), endMin: hm(12, 30), kind: "STUDY", label: "Morning study" },
   { startMin: hm(12, 30), endMin: hm(14), kind: "PERSONAL", label: "Jumu'ah & lunch" },
   { startMin: hm(14), endMin: hm(18), kind: "STUDY", label: "Afternoon study" },
   { startMin: hm(18), endMin: hm(18, 50), kind: "PERSONAL", label: "Rest" },
-  { startMin: hm(18, 50), endMin: hm(22, 50), kind: "STUDY", label: "Evening study" },
+  { startMin: hm(18, 50), endMin: hm(21, 50), kind: "STUDY", label: "Question bank" },
+  { startMin: hm(21, 50), endMin: hm(22, 50), kind: "STUDY", label: "Math" },
   { startMin: hm(22, 50), endMin: hm(23), kind: "PERSONAL", label: "Get ready for bed" },
 ];
 
 /**
  * Office 09:00–18:00 Saturday–Thursday, Friday off. Sleep 23:00–05:00 every
- * night (6 hours), after 10 minutes getting ready for bed. Office days:
- * 3 cycles in the morning + 4 in the evening = 7; Friday (and holidays):
- * 7 + 4 + 4 = 15 — 57 a week.
+ * night (6 hours), after 10 minutes getting ready for bed. An office study
+ * day: question bank 3 + Math 1 in the evening, then the next morning's
+ * lecture book 3 = 7 cycles; Friday (and holidays): 4 + 4 + 3 + 1 + 3 = 15 —
+ * 57 a week.
  */
 export function defaultRoutine(): Slot[] {
   return WEEK_ORDER.flatMap((weekday) =>
@@ -132,11 +136,12 @@ export function cycleMarks(slot: Pick<Slot, "kind" | "startMin" | "endMin">) {
 }
 
 /**
- * Study days follow the calendar, from the morning: a date's study day runs
- * from 03:00 (before the 05:00 wake-up) to 03:00 the next morning, so a
- * session that runs past midnight still counts for the day it started.
+ * A study day starts at the office: a date's study day runs from 08:30 (after
+ * the morning's lecture book, before office) to 08:30 the next morning. It
+ * opens with the vocabulary and lecture videos at the office and ends with the
+ * next morning's lecture book (and the daily exam).
  */
-export const DAY_START_MIN = 3 * 60;
+export const DAY_START_MIN = 8 * 60 + 30;
 
 /** The study day a local wall-clock moment belongs to. */
 export function studyDayOf(calendarDay: string, minute: number): string {
@@ -165,8 +170,8 @@ export function studyDayKeyOf(instant: Date, timezone: string): string {
 }
 
 /**
- * The slots of one study day, in order: this weekday's slots from 03:00, then
- * any slots of the next weekday that start after midnight but before 03:00.
+ * The slots of one study day, in order: this weekday's slots from 08:30, then
+ * the next weekday's slots before 08:30 (its morning lecture book).
  * A holiday follows Friday's (the weekly off day) routine.
  */
 export function studyDaySlots<T extends Slot>(

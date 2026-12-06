@@ -147,7 +147,7 @@ export default async function DashboardPage() {
           id: "money",
           label: "Balance",
           value: formatMoney(money.balance),
-          hint: `This month: ${formatMoney(money.month.income)} in · ${formatMoney(money.month.expense)} out`,
+          hint: null,
         }
       : null,
   ].filter((s) => s !== null);
@@ -170,7 +170,7 @@ export default async function DashboardPage() {
             >
               {s.value}
             </dd>
-            <dd className="truncate text-xs text-fg-muted">{s.hint}</dd>
+            {s.hint ? <dd className="truncate text-xs text-fg-muted">{s.hint}</dd> : null}
           </div>
         ))}
       </dl>

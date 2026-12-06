@@ -82,12 +82,12 @@ describe("buildSchedule", () => {
     const first = s.days[0];
     expect(first.capacity).toBe(8);
     expect(first.items[0]).toMatchObject({ kind: "daily", cycles: 0, topicId: "vocab-1" });
-    // 1 lecture (2 cycles), then the rest of the session revises ENG.
-    expect(kinds(s, "2026-11-21")).toEqual(["daily:0", "topic:2", "revision:6"]);
-    expect(first.items[1].topicId).toBe("eng-1");
-    expect(first.items[2]).toMatchObject({
+    // The rest of the session revises ENG (question bank); the lecture book ends the day.
+    expect(kinds(s, "2026-11-21")).toEqual(["daily:0", "revision:6", "topic:2"]);
+    expect(first.items[2].topicId).toBe("eng-1");
+    expect(first.items[1]).toMatchObject({
       kind: "revision",
-      label: "Revise ENG",
+      label: "Question bank: eng 1", // today's lecture, its video watched at the office
       subjectId: "eng",
     });
     expect(first.items.reduce((n, i) => n + i.cycles, 0)).toBe(8);
@@ -103,11 +103,11 @@ describe("buildSchedule", () => {
     );
     // Friday 27: BAN's 2 lectures, then ENG's revision + final instead of the weekly exam.
     expect(kinds(s, "2026-11-27")).toEqual([
-      "topic:2",
-      "topic:2",
       "subject-revision:2",
       "subject-final:1",
       "revision:9",
+      "topic:2",
+      "topic:2",
     ]);
     expect(finalsOn(s, "2026-11-27")).toEqual(["eng"]);
     const eng = s.subjects.find((p) => p.subjectId === "eng");
@@ -119,12 +119,17 @@ describe("buildSchedule", () => {
     const s = buildSchedule(input({ subjects: [subject("eng", 60)] }));
     // 2026-11-27 is the first Friday: 16 cycles = 2 lectures + weekly revision 3 + exam 1 + 8 revision.
     expect(kinds(s, "2026-11-27")).toEqual([
-      "topic:2",
-      "topic:2",
       "weekly-revision:3",
       "weekly-exam:1",
       "revision:8",
+      "topic:2",
+      "topic:2",
     ]);
+    // Friday's question bank covers both of the day's lectures.
+    const qbank = s.days
+      .find((d) => d.day === "2026-11-27")!
+      .items.find((i) => i.kind === "revision");
+    expect(qbank?.label).toBe("Question bank: eng 7 + eng 8");
   });
 
   it("skips the weekly exam once it is recorded for that Friday", () => {
@@ -155,8 +160,8 @@ describe("buildSchedule", () => {
     const s = buildSchedule({ ...base, doneToday: 3, dailyDoneToday: true });
     // 3 cycles done today: today's lecture (eng-2, 1 cycle left), 5 of 8 cycles left.
     expect(s.days[0].items.map((i) => `${i.topicId ?? i.kind}:${i.cycles}`)).toEqual([
-      "eng-2:1",
       "revision:4",
+      "eng-2:1",
     ]);
   });
 
@@ -432,11 +437,11 @@ describe("daily lecture limit", () => {
     base.subjects[0].topics[2].spentCycles = 1;
     const s = buildSchedule(base);
     expect(kinds(s, "2026-11-27")).toEqual([
-      "topic:2",
-      "topic:1",
       "weekly-revision:3",
       "weekly-exam:1",
       "revision:9",
+      "topic:2",
+      "topic:1",
     ]);
   });
 
@@ -521,8 +526,8 @@ describe("subjectRoutine", () => {
     const eng = subjectRoutine(s.days, "eng");
     // Sat–Tue: one ENG lecture a day, then revision; Friday 27: the final.
     expect(eng[0]).toMatchObject({ day: "2026-11-21", index: 1, phase: "learning" });
-    expect(eng[0].items.map((i) => i.topicId ?? i.kind)).toEqual(["eng-1", "revision"]);
-    expect(eng[1].items.map((i) => i.kind)).toEqual(["topic", "revision"]);
+    expect(eng[0].items.map((i) => i.topicId ?? i.kind)).toEqual(["revision", "eng-1"]);
+    expect(eng[1].items.map((i) => i.kind)).toEqual(["revision", "topic"]);
     const final = eng.find((d) => d.day === "2026-11-27")!;
     expect(final.items.map((i) => i.kind).slice(0, 2)).toEqual([
       "subject-revision",
@@ -637,14 +642,15 @@ describe("side track (Math)", () => {
     expect(side(s, "2026-11-25")).toEqual(["math-2#3:1", "math-2#4:1", "math-2#5:1", "math-2#6:1"]);
   });
 
-  it("comes last in the day, after the lectures and revision", () => {
+  it("follows the routine: office hour first, routine hour after the question bank", () => {
     const s = buildSchedule(withMath());
+    // Vocabulary and Math video at the office, question bank, Math, then the lecture book.
     expect(s.days[0].items.map((i) => i.kind)).toEqual([
       "daily",
       "side",
-      "topic",
       "revision",
       "side",
+      "topic",
     ]);
   });
 

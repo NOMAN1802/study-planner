@@ -5,12 +5,12 @@ import { seedQuestions } from "./seed";
 
 /**
  * Today's study day in the browser (the account's timezone comes from the browser at
- * signup). Study days start at 03:00, so the small hours belong to the day before.
+ * signup). Study days start at 08:30, so the early morning belongs to the day before.
  */
 async function browserToday(page: Page): Promise<string> {
   return page.evaluate(() => {
     const d = new Date();
-    if (d.getHours() < 3) d.setDate(d.getDate() - 1);
+    if (d.getHours() * 60 + d.getMinutes() < 8 * 60 + 30) d.setDate(d.getDate() - 1);
     return d.toLocaleDateString("en-CA");
   });
 }

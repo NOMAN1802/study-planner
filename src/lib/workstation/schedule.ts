@@ -260,6 +260,22 @@ function dailyTopicFor(subject: PlanSubject | undefined, wordDay: number) {
   return subject.topics[i];
 }
 
+const RANK: Record<ItemKind, number> = {
+  daily: 0,
+  side: 8,
+  "subject-revision": 2,
+  "subject-final": 3,
+  "weekly-revision": 4,
+  "weekly-exam": 5,
+  mock: 6,
+  revision: 7,
+  topic: 9,
+};
+/** Where an item goes in the day (Array.prototype.sort is stable). */
+function itemRank(item: PlanItem): number {
+  return item.kind === "side" && item.atOffice ? 1 : RANK[item.kind];
+}
+
 /** The revision-plan block covering revision day `n` (1-based), if any. */
 function revisionBlock(plan: ScheduleInput["revisionPlan"], n: number) {
   let end = 0;
@@ -426,11 +442,13 @@ export function buildSchedule(input: ScheduleInput): Schedule {
     const doneLectures = isToday ? (input.lecturesDoneToday ?? 0) : 0;
     let lectureLeft = Math.max(0, lectureCap - doneLectures);
     let lecturedOn: string | undefined;
+    const lectured: string[] = [];
     while (free > 0 && lectureLeft > 0 && queue.length > 0) {
       const head = queue[0];
       const used = take(head);
       lectureLeft -= 1;
       lecturedOn = head.subjectId;
+      lectured.push(head.label);
       head.cycles -= used;
       if (head.cycles <= 0) queue.shift();
       projectedLearningEnd = day;
@@ -450,13 +468,19 @@ export function buildSchedule(input: ScheduleInput): Schedule {
       take({ kind: "mock", cycles: MOCK_CYCLES, label: "Mock test (full syllabus)" });
     }
 
-    // The rest of a lecture day's session revises the subject being covered.
+    // The rest of a lecture day's session: the question bank on the day's
+    // lectures, whose videos were watched at the office (the workflow: video →
+    // question bank → lecture book → exam).
     const reviseId = lecturedOn ?? queue[0]?.subjectId;
     if (phase !== "revision" && queue.length > 0 && reviseId && free > 0) {
       take({
         kind: "revision",
         cycles: free,
-        label: `Revise ${subjectName.get(reviseId) ?? "covered lectures"}`,
+        label: `Question bank: ${
+          lectured.length > 0
+            ? lectured.join(" + ")
+            : (subjectName.get(reviseId) ?? "covered lectures")
+        }`,
         subjectId: reviseId,
       });
     }
@@ -491,6 +515,9 @@ export function buildSchedule(input: ScheduleInput): Schedule {
     }
 
     items.push(...sideItems);
+    // The day's order: office first (vocabulary, Math video), exams, the
+    // evening's question bank and Math, and last the next morning's lecture book.
+    items.sort((a, b) => itemRank(a) - itemRank(b));
     days.push({ day, phase, index, capacity: fullCapacity, items });
   }
 

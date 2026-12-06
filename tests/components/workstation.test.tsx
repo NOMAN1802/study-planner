@@ -37,7 +37,9 @@ describe("RoutineTab", () => {
 
   it("warns when the week no longer adds up to 57", () => {
     render(
-      <RoutineTab slots={slots.filter((s) => !(s.weekday === 5 && s.label === "Evening study"))} />,
+      <RoutineTab
+        slots={slots.filter((s) => !(s.weekday === 5 && s.label === "Afternoon study"))}
+      />,
     );
     expect(screen.getByTestId("ws-routine-total")).toHaveTextContent("53");
     expect(screen.getByText("· target is 57")).toBeInTheDocument();

@@ -53,11 +53,12 @@ describe("default routine", () => {
     }
   });
 
-  it("uses the 05:30–08:30 and 18:50–22:50 study windows on office days", () => {
+  it("uses the lecture book, question bank and Math windows on office days", () => {
     const sat = routine.filter((s) => s.weekday === 6 && s.kind === "STUDY");
-    expect(sat.map((s) => [formatMinute(s.startMin), formatMinute(s.endMin)])).toEqual([
-      ["05:30", "08:30"],
-      ["18:50", "22:50"],
+    expect(sat.map((s) => [s.label, formatMinute(s.startMin), formatMinute(s.endMin)])).toEqual([
+      ["Lecture book", "05:30", "08:30"],
+      ["Question bank", "18:50", "21:50"],
+      ["Math", "21:50", "22:50"],
     ]);
   });
 
@@ -114,22 +115,25 @@ describe("slot math", () => {
 
 describe("local now", () => {
   it("resolves the Dhaka day, weekday and minute", () => {
-    // 2026-11-19T23:30Z is Friday 05:30 in Dhaka (UTC+6).
-    const now = localNow(new Date("2026-11-19T23:30:00Z"), "Asia/Dhaka");
-    expect(now).toEqual({ dayKey: "2026-11-20", weekday: 5, minute: 330 });
+    // 2026-11-20T03:00Z is Friday 09:00 in Dhaka (UTC+6).
+    const now = localNow(new Date("2026-11-20T03:00:00Z"), "Asia/Dhaka");
+    expect(now).toEqual({ dayKey: "2026-11-20", weekday: 5, minute: 540 });
     const slot = slotAt(defaultRoutine(), now.weekday, now.minute);
     expect(slot?.label).toBe("Morning study");
   });
 });
 
-describe("study days follow the calendar from the morning", () => {
+describe("study days run from the office to the next morning's lecture book", () => {
   const routine = defaultRoutine();
 
-  it("keeps the evening on its own date; only after midnight counts for the day before", () => {
-    expect(studyDayOf("2026-11-20", 5 * 60)).toBe("2026-11-20");
+  it("starts at 08:30: the early morning counts for the day before", () => {
+    expect(DAY_START_MIN).toBe(8 * 60 + 30);
+    expect(studyDayOf("2026-11-20", 9 * 60)).toBe("2026-11-20");
     expect(studyDayOf("2026-11-20", 22 * 60)).toBe("2026-11-20");
     expect(studyDayOf("2026-11-20", 23 * 60 + 59)).toBe("2026-11-20");
     expect(studyDayOf("2026-11-21", 30)).toBe("2026-11-20");
+    expect(studyDayOf("2026-11-21", 5 * 60 + 30)).toBe("2026-11-20");
+    expect(studyDayOf("2026-11-21", DAY_START_MIN - 1)).toBe("2026-11-20");
     expect(studyDayOf("2026-11-21", DAY_START_MIN)).toBe("2026-11-21");
   });
 
@@ -142,27 +146,30 @@ describe("study days follow the calendar from the morning", () => {
     });
     // 2026-11-17 18:30Z = Wednesday 00:30 in Dhaka: Tuesday's study day.
     expect(studyDayKeyOf(new Date("2026-11-17T18:30:00Z"), "Asia/Dhaka")).toBe("2026-11-17");
-    // 2026-11-17 23:30Z = Wednesday 05:30 in Dhaka.
-    expect(studyDayKeyOf(new Date("2026-11-17T23:30:00Z"), "Asia/Dhaka")).toBe("2026-11-18");
+    // 2026-11-17 23:30Z = Wednesday 05:30 in Dhaka: the lecture book, still Tuesday.
+    expect(studyDayKeyOf(new Date("2026-11-17T23:30:00Z"), "Asia/Dhaka")).toBe("2026-11-17");
+    // 2026-11-18 03:00Z = Wednesday 09:00 in Dhaka: Wednesday's study day.
+    expect(studyDayKeyOf(new Date("2026-11-18T03:00:00Z"), "Asia/Dhaka")).toBe("2026-11-18");
   });
 
-  it("lists the day's own slots, morning to night", () => {
+  it("lists the day's slots, from the office to the next morning's lecture book", () => {
     const sat = studyDaySlots(routine, 6).map((s) => `${s.weekday}:${s.label}`);
     expect(sat).toEqual([
-      "6:Bath & prep",
-      "6:Morning study",
       "6:Commute",
       "6:Office",
       "6:Commute & rest",
-      "6:Evening study",
+      "6:Question bank",
+      "6:Math",
       "6:Get ready for bed",
+      "0:Bath & prep",
+      "0:Lecture book",
     ]);
   });
 
   it("adds the next weekday's after-midnight slots to the day", () => {
     const late: Slot = { weekday: 0, startMin: 30, endMin: 90, kind: "STUDY", label: "Late" };
     const sat = studyDaySlots([...routine, late], 6);
-    expect(sat.at(-1)?.label).toBe("Late");
+    expect(sat.map((s) => s.label)).toContain("Late");
     expect(studyDaySlots([...routine, late], 0).some((s) => s.label === "Late")).toBe(false);
   });
 

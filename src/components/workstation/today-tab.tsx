@@ -294,7 +294,8 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
                         {slot.label}
                         {slot.startMin < DAY_START_MIN ? (
                           <span className="rounded-sm bg-surface-2 px-1.5 py-px text-[11px] font-normal text-fg-muted">
-                            {WEEKDAY_SHORT[slot.weekday]} night
+                            {WEEKDAY_SHORT[slot.weekday]}{" "}
+                            {slot.startMin < 4 * 60 ? "night" : "morning"}
                           </span>
                         ) : null}
                       </span>
