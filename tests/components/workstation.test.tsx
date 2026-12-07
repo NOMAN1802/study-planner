@@ -55,11 +55,11 @@ describe("RoutineTab", () => {
 });
 
 describe("SetupForm", () => {
-  it("defaults to a 103 + 18 day plan from the given start", () => {
+  it("defaults to a 106 + 15 day plan from the given start", () => {
     render(<SetupForm defaultStart="2026-11-17" />);
     expect(screen.getByLabelText("First study day")).toHaveValue("2026-11-17");
-    expect(screen.getByLabelText("Learning days")).toHaveValue(103);
-    expect(screen.getByLabelText("Revision days")).toHaveValue(18);
+    expect(screen.getByLabelText("Learning days")).toHaveValue(106);
+    expect(screen.getByLabelText("Revision days")).toHaveValue(15);
     expect(screen.getByRole("button", { name: "Create study plan" })).toBeEnabled();
   });
 });

@@ -27,7 +27,7 @@ import {
   weekCycles,
 } from "@/lib/workstation/routine";
 import { VOCAB_MINUTES, cycleLabels, type PlanItem } from "@/lib/workstation/schedule";
-import { todayProgress, type TodayItem } from "@/lib/workstation/today";
+import { aheadSteps, todayProgress, type AheadStep, type TodayItem } from "@/lib/workstation/today";
 import type { WorkstationData } from "@/lib/workstation/server";
 
 export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoices | null }) {
@@ -43,11 +43,12 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
     ? data.today
     : (schedule.days[0]?.items ?? []);
   const progress = todayProgress(data.today);
-  // Extra time: once today's lectures are done (or the whole day, on a day
-  // without lectures), the next lecture in the plan is offered.
-  const todayLectures = data.today.filter((i) => i.kind === "topic");
-  const offerExtra =
-    started && (todayLectures.length > 0 ? todayLectures.every((i) => i.done) : progress.complete);
+  // Extra time: once today's lectures, their question bank and daily exam are
+  // done (or the whole day, on a day without lectures), the next lecture in the
+  // plan unlocks, to study ahead.
+  const dueIds = new Set((exam?.topics ?? []).filter((t) => t.dailyDue).map((t) => t.id));
+  const waiting = started ? aheadSteps(data.today, data.extraToday, (id) => dueIds.has(id)) : [];
+  const offerExtra = started && waiting.length === 0;
 
   const capacity = studyCyclesByWeekday(slots, data.isHoliday);
   const todayTarget = capacity[now.weekday];
@@ -237,9 +238,21 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
               })}
             </ul>
           )}
-          {offerExtra ? (
+          {started && !offerExtra && data.nextLectureId ? (
+            <p
+              className="border-t border-border px-4 py-3 text-xs text-fg-muted sm:px-5"
+              data-testid="ws-ahead-locked"
+            >
+              Study ahead: the next lecture unlocks once today&apos;s {listSteps(waiting)}{" "}
+              {waiting.length > 1 ? "are" : "is"} done.
+            </p>
+          ) : null}
+          {started && (offerExtra || data.extraToday.length > 0) ? (
             <ExtraLectures
-              ids={[...data.extraToday, ...(data.nextLectureId ? [data.nextLectureId] : [])]}
+              ids={[
+                ...data.extraToday,
+                ...(offerExtra && data.nextLectureId ? [data.nextLectureId] : []),
+              ]}
               topicById={topicById}
               subjectById={subjectById}
               behind={schedule.bufferDays < 0 ? -schedule.bufferDays : 0}
@@ -429,4 +442,9 @@ function ExtraLectures({
       </ul>
     </section>
   );
+}
+
+/** "lecture, question bank and daily exam" */
+function listSteps(steps: readonly AheadStep[]) {
+  return steps.length > 1 ? `${steps.slice(0, -1).join(", ")} and ${steps.at(-1)}` : steps[0];
 }

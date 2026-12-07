@@ -75,3 +75,28 @@ export function todayProgress(items: readonly TodayItem[]) {
   const done = items.filter((i) => i.done).reduce((n, i) => n + i.cycles, 0);
   return { done, total, complete: items.length > 0 && items.every((i) => i.done) };
 }
+
+/** A step of today's lecture work that has to be done before studying ahead. */
+export type AheadStep = "plan" | "lecture" | "question bank" | "daily exam";
+
+/**
+ * Studying ahead: the next lecture unlocks once today's lectures (video and
+ * lecture book), their question bank and their daily exam are done, and the
+ * daily exam of any lecture already studied ahead today. On a day without
+ * lectures, once everything of the day is done. Returns the steps still open
+ * (none: unlocked).
+ */
+export function aheadSteps(
+  items: readonly TodayItem[],
+  extraIds: readonly string[],
+  dailyExamDue: (topicId: string) => boolean,
+): AheadStep[] {
+  const lectures = items.filter((i) => i.kind === "topic");
+  if (lectures.length === 0) return todayProgress(items).complete ? [] : ["plan"];
+  const steps: AheadStep[] = [];
+  if (!lectures.every((i) => i.done)) steps.push("lecture");
+  if (!items.filter((i) => i.kind === "revision").every((i) => i.done)) steps.push("question bank");
+  const studied = [...lectures.flatMap((i) => (i.topicId ? [i.topicId] : [])), ...extraIds];
+  if (studied.some(dailyExamDue)) steps.push("daily exam");
+  return steps;
+}

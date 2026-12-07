@@ -45,7 +45,7 @@ export const SIDE_TRACK_SUBJECTS: ReadonlySet<string> = new Set(["Math + Mental 
  * revision with mock tests.
  */
 export const REVISION_PLAN: readonly { subjects: readonly string[]; days: number }[] = [
-  { subjects: ["Math + Mental Ability"], days: 3 },
+  { subjects: ["Math + Mental Ability"], days: 2 },
   { subjects: ["English Literature + Grammar"], days: 2 },
   { subjects: ["Bangla Literature + Grammar"], days: 2 },
   { subjects: ["International Affairs"], days: 2 },
@@ -53,17 +53,17 @@ export const REVISION_PLAN: readonly { subjects: readonly string[]; days: number
   { subjects: ["General Science"], days: 2 },
   { subjects: ["Computer & ICT"], days: 1 },
   { subjects: ["Geography", "Morality, Values & Good Governance"], days: 1 },
-  { subjects: [], days: 3 },
+  { subjects: [], days: 1 },
 ];
 export const REVISION_PLAN_DAYS = REVISION_PLAN.reduce((n, b) => n + b.days, 0);
 /**
- * Lectures: 1 a day Saturday–Thursday, 2 on Friday (with the weekly exam) and
- * on holidays; Math runs alongside, 2 hours a day. Subject finals take no day
- * of their own (Friday, or the subject's revision days). The live plan
- * started 1 Dec 2026: lectures end 13 Mar 2027 (103 days), then the 18-day
- * revision (exam-ready 31 Mar 2027).
+ * Lectures: 1 a day Saturday–Thursday, 2 on holidays, and on Fridays 2 and 1
+ * in turn (with the weekly exam); Math runs alongside, 2 hours a day (none on
+ * two-lecture Fridays). Subject finals take no day of their own (Friday, or
+ * the subject's revision days). The live plan started 1 Dec 2026: lectures
+ * end 16 Mar 2027 (106 days), then the 15-day revision (exam-ready 31 Mar 2027).
  */
-export const DEFAULT_LEARNING_DAYS = 103;
+export const DEFAULT_LEARNING_DAYS = 106;
 
 export const BCS_SYLLABUS: readonly SyllabusSubject[] = [
   {

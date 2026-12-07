@@ -3,11 +3,12 @@
  * today across the routine's study cycles, so missed days push projections
  * out instead of leaving a stale timetable.
  *
- * Days 1…learningDays: subjects one at a time (in order), 4 vocabulary words
- * a day in a 30-minute office session (no study cycles), one lecture a day
- * Saturday–Thursday and two on Friday and on holidays (lecturesFor), with the
- * rest of the study session spent revising what was covered (the question
- * bank). Fridays also hold the weekly revision + exam, except on a holiday.
+ * Days 1…learningDays: subjects one at a time (in order), new vocabulary words
+ * in a 30-minute office session (no study cycles; wordsFor: 4 a day, 5 on
+ * Saturday, none new on Friday), one lecture a day Saturday–Thursday, two on
+ * holidays and, on Fridays, two and one in turn (lecturesFor), with the rest
+ * of the study session spent on the question bank of the day's lectures.
+ * Fridays also hold the weekly revision + exam, except on a holiday.
  * A subject's final takes no day of its own: it replaces the weekly exam on
  * the first regular Friday after its last lecture, and the next subject's
  * lectures go on meanwhile. Finals still waiting when the learning phase ends
@@ -25,7 +26,7 @@
  * Their final is taken on the last of their revision days.
  */
 import { addDays, weekdayOf } from "@/lib/planner";
-import { FRIDAY } from "@/lib/workstation/routine";
+import { FRIDAY, SATURDAY } from "@/lib/workstation/routine";
 
 /**
  * Study cycles the daily vocabulary takes: none. It is a 30-minute session
@@ -34,33 +35,54 @@ import { FRIDAY } from "@/lib/workstation/routine";
 export const DAILY_CYCLES = 0;
 /** Length of the daily vocabulary session, done at the office. */
 export const VOCAB_MINUTES = 30;
+/** Weekly revision on a two-lecture Friday. */
 export const WEEKLY_REVISION_CYCLES = 3;
+/** Weekly revision on a one-lecture Friday: the whole week's lectures. */
+export const WEEKLY_REVISION_LONG_CYCLES = 6;
 export const WEEKLY_EXAM_CYCLES = 1;
 export const FINAL_REVISION_CYCLES = 2;
 export const FINAL_EXAM_CYCLES = 1;
 export const MOCK_CYCLES = 3;
 /** Lectures Saturday–Thursday, however long each lecture is. */
 export const DAILY_LECTURES = 1;
-/** Friday: two lectures, then the weekly exam (or a subject final). */
+/** The most lectures on a Friday: two on every other Friday, then the weekly exam (or a final). */
 export const FRIDAY_LECTURES = 2;
+/** Lectures on the other Fridays, which keep 6 hours for the weekly revision. */
+export const FRIDAY_LIGHT_LECTURES = 1;
 /** Holidays (a Friday one too): two lectures and no weekly exam. */
 export const HOLIDAY_LECTURES = 2;
+
+/**
+ * Fridays alternate: the plan's first Friday has one lecture, the next two, and
+ * so on (counted in weeks from the start day). Two-lecture Fridays have no Math.
+ */
+export function isTwoLectureFriday(day: string, startDay: string): boolean {
+  if (weekdayOf(day) !== FRIDAY) return false;
+  const days = Math.round((Date.parse(day) - Date.parse(startDay)) / 86_400_000);
+  return Math.floor(days / 7) % 2 === 1;
+}
 
 /**
  * Planned lectures for a day. Extra ones done with spare time move the plan
  * forward; missed ones push it out until caught up with extra lectures.
  */
-export function lecturesFor(weekday: number, holiday = false): number {
+export function lecturesFor(weekday: number, holiday = false, twoLectureFriday = true): number {
   if (holiday) return HOLIDAY_LECTURES;
-  return weekday === FRIDAY ? FRIDAY_LECTURES : DAILY_LECTURES;
+  if (weekday !== FRIDAY) return DAILY_LECTURES;
+  return twoLectureFriday ? FRIDAY_LECTURES : FRIDAY_LIGHT_LECTURES;
 }
-/** New vocabulary words every day of the plan (Fridays and final days too). */
+/** New vocabulary words a day, Sunday–Thursday. */
 export const WORDS_PER_DAY = 4;
-/**
- * Word days each vocabulary lecture is the reference for: 9 lectures over the
- * ~110 word days left of a 120-day plan.
- */
-export const VOCAB_DAYS_PER_LECTURE = 12;
+/** New words on Saturday, making up for Friday. */
+export const SATURDAY_WORDS = 5;
+/** Words each vocabulary lecture is the reference for (12 days of 4). */
+export const WORDS_PER_VOCAB_LECTURE = 48;
+
+/** New vocabulary words on a weekday: none on Friday (revision only), more on Saturday. */
+export function wordsFor(weekday: number): number {
+  if (weekday === FRIDAY) return 0;
+  return weekday === SATURDAY ? SATURDAY_WORDS : WORDS_PER_DAY;
+}
 /** Hours of study each side-track lecture takes (lecture + practice). */
 export const SIDE_LECTURE_HOURS = 6;
 /** Side-track hours a day while the other subjects still have lectures. */
@@ -119,8 +141,8 @@ export type ScheduleInput = {
   lecturesDoneToday?: number;
   /** A cycle on the daily subject was already completed today. */
   dailyDoneToday: boolean;
-  /** Word days (non-Friday days with a vocabulary cycle) already done, today included. */
-  vocabDaysDone: number;
+  /** Vocabulary words already learned (see wordsFor), today included. */
+  vocabWordsDone: number;
   /**
    * Revision days by subject, in order (subject ids). When given, revision day N
    * goes wholly to its block's subjects (no mock test); days past the plan fall
@@ -251,12 +273,12 @@ function sideQueue(subjects: readonly PlanSubject[], hoursDone: ScheduleInput["s
 }
 
 /**
- * The vocabulary lecture behind a word day: each lecture covers
- * VOCAB_DAYS_PER_LECTURE word days in order (the last one keeps any extra).
+ * The vocabulary lecture behind a word (1-based): each lecture covers
+ * WORDS_PER_VOCAB_LECTURE words in order (the last one keeps any extra).
  */
-function dailyTopicFor(subject: PlanSubject | undefined, wordDay: number) {
+function dailyTopicFor(subject: PlanSubject | undefined, word: number) {
   if (!subject || subject.topics.length === 0) return undefined;
-  const i = Math.min(subject.topics.length - 1, Math.floor(wordDay / VOCAB_DAYS_PER_LECTURE));
+  const i = Math.min(subject.topics.length - 1, Math.floor((word - 1) / WORDS_PER_VOCAB_LECTURE));
   return subject.topics[i];
 }
 
@@ -268,8 +290,8 @@ const RANK: Record<ItemKind, number> = {
   "weekly-revision": 4,
   "weekly-exam": 5,
   mock: 6,
-  revision: 7,
-  topic: 9,
+  topic: 7,
+  revision: 9,
 };
 /** Where an item goes in the day (Array.prototype.sort is stable). */
 function itemRank(item: PlanItem): number {
@@ -331,7 +353,8 @@ export function buildSchedule(input: ScheduleInput): Schedule {
   const days: PlanDay[] = [];
   let projectedLearningEnd: string | null = null;
   let revisionTurn = 0;
-  let wordDays = input.vocabDaysDone;
+  let words = input.vocabWordsDone;
+  const totalWords = (daily?.topics.length ?? 0) * WORDS_PER_VOCAB_LECTURE;
 
   for (let day = from; ; day = addDays(day, 1)) {
     const index = Math.round((Date.parse(day) - Date.parse(startDay)) / 86_400_000) + 1;
@@ -347,6 +370,7 @@ export function buildSchedule(input: ScheduleInput): Schedule {
     const holiday = holidays.has(day);
     // A regular Friday (not a holiday): the weekly exam, or a subject final instead.
     const regularFriday = weekday === FRIDAY && !holiday;
+    const twoLectureFriday = regularFriday && isTwoLectureFriday(day, startDay);
     const fullCapacity =
       (holiday ? input.holidayCapacityByWeekday : input.capacityByWeekday)?.[weekday] ??
       input.capacityByWeekday[weekday] ??
@@ -362,26 +386,31 @@ export function buildSchedule(input: ScheduleInput): Schedule {
       return cycles;
     };
 
-    // Daily subject (vocabulary) first, every day of the plan: WORDS_PER_DAY new
-    // words in a 30-minute office session, so it takes no study cycles.
+    // Daily subject (vocabulary) first, every day of the plan: new words
+    // (wordsFor) in a 30-minute office session, so it takes no study cycles.
+    // Fridays, and every day once all the words are learned, are for revising them.
     if (daily && !(isToday && input.dailyDoneToday)) {
-      const topic = dailyTopicFor(daily, wordDays);
-      const first = wordDays * WORDS_PER_DAY + 1;
+      const count = Math.min(wordsFor(weekday), Math.max(0, totalWords - words));
+      const first = words + 1;
+      const topic = dailyTopicFor(daily, count > 0 ? first : Math.max(1, words));
       items.push({
         kind: "daily",
         cycles: DAILY_CYCLES,
-        label: `Words ${first}–${first + WORDS_PER_DAY - 1} · ${topic ? topic.title : daily.name}`,
+        label:
+          count > 0
+            ? `Words ${first}–${first + count - 1} · ${topic ? topic.title : daily.name}`
+            : `Vocabulary revision · ${topic ? topic.title : daily.name}`,
         subjectId: daily.id,
         topicId: topic?.id,
       });
-      wordDays += 1;
+      words += count;
     }
 
     // Side track (Math): an hour at the office on office days, the rest from
-    // the routine; double on holidays; a whole lecture a day once the other
-    // lectures are done. Its routine hours come last in the day.
+    // the routine; double on holidays; none on a two-lecture Friday; a whole
+    // lecture a day once the other lectures are done.
     const sideItems: PlanItem[] = [];
-    if (side.length > 0) {
+    if (side.length > 0 && !(twoLectureFriday && queue.length > 0)) {
       let hours =
         queue.length === 0 ? SIDE_FULL_DAY_HOURS : holiday ? SIDE_HOLIDAY_HOURS : SIDE_DAY_HOURS;
       let office = weekday !== FRIDAY && !holiday ? SIDE_OFFICE_HOURS : 0;
@@ -427,18 +456,21 @@ export function buildSchedule(input: ScheduleInput): Schedule {
     // Reservations, taken back after the lectures.
     const fridayReserve =
       phase === "learning" && regularFriday && finalsToday.length === 0 && !weeklyDone.has(day)
-        ? WEEKLY_REVISION_CYCLES + WEEKLY_EXAM_CYCLES
+        ? (twoLectureFriday ? WEEKLY_REVISION_CYCLES : WEEKLY_REVISION_LONG_CYCLES) +
+          WEEKLY_EXAM_CYCLES
         : 0;
     const finalsReserve = finalsToday.reduce((n, w) => n + w.cycles, 0);
     const block = phase === "revision" ? revisionBlock(input.revisionPlan, revisionDay) : undefined;
-    const mockDay = phase === "revision" && !block && revisionDay % 2 === 0;
+    // Without a subject block: a mock test every second day and on the last day.
+    const mockDay =
+      phase === "revision" && !block && (revisionDay % 2 === 0 || revisionDay === revisionDays);
     const mockReserve = mockDay && !mockDone.has(day) ? MOCK_CYCLES : 0;
     const reserve = Math.min(free, fridayReserve + finalsReserve + mockReserve);
     free -= reserve;
 
     // Lectures: always first in line, even after the learning phase (overflow).
     // The cap counts lectures, not cycles: a lecture with little left still counts as one.
-    const lectureCap = lecturesFor(weekday, holiday);
+    const lectureCap = lecturesFor(weekday, holiday, twoLectureFriday);
     const doneLectures = isToday ? (input.lecturesDoneToday ?? 0) : 0;
     let lectureLeft = Math.max(0, lectureCap - doneLectures);
     let lecturedOn: string | undefined;
@@ -461,7 +493,13 @@ export function buildSchedule(input: ScheduleInput): Schedule {
       if (take(w) > 0 && phase !== "revision") projectedLearningEnd = day;
     }
     if (fridayReserve > 0) {
-      take({ kind: "weekly-revision", cycles: WEEKLY_REVISION_CYCLES, label: "Weekly revision" });
+      take({
+        kind: "weekly-revision",
+        cycles: twoLectureFriday ? WEEKLY_REVISION_CYCLES : WEEKLY_REVISION_LONG_CYCLES,
+        label: twoLectureFriday
+          ? "Weekly revision: this week's lectures (about 3 h)"
+          : "Weekly revision: this week's lectures (6 h)",
+      });
       take({ kind: "weekly-exam", cycles: WEEKLY_EXAM_CYCLES, label: "Weekly exam" });
     }
     if (mockReserve > 0) {
@@ -469,8 +507,8 @@ export function buildSchedule(input: ScheduleInput): Schedule {
     }
 
     // The rest of a lecture day's session: the question bank on the day's
-    // lectures, whose videos were watched at the office (the workflow: video →
-    // question bank → lecture book → exam).
+    // lectures, the next morning (the workflow: video at the office → lecture
+    // book in the evening → question bank next morning → daily exam).
     const reviseId = lecturedOn ?? queue[0]?.subjectId;
     if (phase !== "revision" && queue.length > 0 && reviseId && free > 0) {
       take({
@@ -516,7 +554,8 @@ export function buildSchedule(input: ScheduleInput): Schedule {
 
     items.push(...sideItems);
     // The day's order: office first (vocabulary, Math video), exams, the
-    // evening's question bank and Math, and last the next morning's lecture book.
+    // lectures (video, then the evening's lecture book), Math, and last the
+    // next morning's question bank.
     items.sort((a, b) => itemRank(a) - itemRank(b));
     days.push({ day, phase, index, capacity: fullCapacity, items });
   }

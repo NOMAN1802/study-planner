@@ -1,8 +1,10 @@
 /**
- * Weekly progress against the plan as it was made on the start day. Weeks run
- * Saturday–Friday, so each ends on its weekly-exam day. "Planned" comes from a
- * baseline schedule laid out from the start day with nothing done; "done" is
- * the lectures ticked done on each day. Pure, so it is unit-tested directly.
+ * Weekly progress against the plan as it was last laid out (the start day, or
+ * the plan's rebasedOn day). Weeks run Saturday–Friday, so each ends on its
+ * weekly-exam day. "Planned" comes from a baseline schedule laid out from that
+ * day with what was done before it (days before it plan what was done);
+ * "done" is the lectures ticked done on each day. Pure, so it is unit-tested
+ * directly.
  */
 import { addDays, weekdayOf } from "@/lib/planner";
 import { FRIDAY } from "@/lib/workstation/routine";

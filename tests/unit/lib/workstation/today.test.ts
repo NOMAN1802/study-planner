@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { PlanItem } from "@/lib/workstation/schedule";
-import { itemKeys, todayItems, todayProgress } from "@/lib/workstation/today";
+import {
+  aheadSteps,
+  itemKeys,
+  todayItems,
+  todayProgress,
+  type TodayItem,
+} from "@/lib/workstation/today";
 
 const items: PlanItem[] = [
   { kind: "daily", cycles: 1, label: "Words 1–10", subjectId: "v", topicId: "v-1" },
@@ -69,5 +75,67 @@ describe("today items", () => {
     });
     expect(other[0].done).toBe(false);
     expect(own[0].done).toBe(true);
+  });
+});
+
+describe("aheadSteps", () => {
+  const day = (done: { lecture?: boolean; bank?: boolean }): TodayItem[] => [
+    { kind: "daily", cycles: 0, label: "Words", key: "daily:v:0", done: false, via: "check" },
+    {
+      kind: "topic",
+      cycles: 3,
+      label: "Lit 07",
+      topicId: "e-7",
+      key: "topic:e-7",
+      done: Boolean(done.lecture),
+      via: "topic",
+    },
+    {
+      kind: "revision",
+      cycles: 3,
+      label: "Question bank: Lit 07",
+      key: "revision:e:0",
+      done: Boolean(done.bank),
+      via: "check",
+    },
+  ];
+  const noExam = () => false;
+
+  it("unlocks the next lecture once the lecture, its question bank and daily exam are done", () => {
+    expect(aheadSteps(day({}), [], (id) => id === "e-7")).toEqual([
+      "lecture",
+      "question bank",
+      "daily exam",
+    ]);
+    expect(aheadSteps(day({ lecture: true }), [], (id) => id === "e-7")).toEqual([
+      "question bank",
+      "daily exam",
+    ]);
+    expect(aheadSteps(day({ lecture: true, bank: true }), [], (id) => id === "e-7")).toEqual([
+      "daily exam",
+    ]);
+    // The vocabulary does not hold it back.
+    expect(aheadSteps(day({ lecture: true, bank: true }), [], noExam)).toEqual([]);
+  });
+
+  it("waits for the daily exam of a lecture already studied ahead", () => {
+    const done = day({ lecture: true, bank: true });
+    expect(aheadSteps(done, ["e-8"], (id) => id === "e-8")).toEqual(["daily exam"]);
+    expect(aheadSteps(done, ["e-8"], noExam)).toEqual([]);
+  });
+
+  it("on a day without lectures, waits for the whole day", () => {
+    const revision: TodayItem[] = [
+      {
+        kind: "revision",
+        cycles: 4,
+        label: "Revise E",
+        key: "revision:e:0",
+        done: false,
+        via: "check",
+      },
+    ];
+    expect(aheadSteps(revision, [], noExam)).toEqual(["plan"]);
+    expect(aheadSteps([{ ...revision[0], done: true }], [], noExam)).toEqual([]);
   });
 });

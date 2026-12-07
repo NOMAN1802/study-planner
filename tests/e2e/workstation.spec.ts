@@ -41,8 +41,10 @@ test.describe("work-station", () => {
     // Today: vocabulary first, then the first English lectures.
     await expect(page.getByRole("heading", { name: "Today's study" })).toBeVisible();
     const items = page.getByTestId("ws-item");
-    // Vocabulary: 4 new words every day, a 30-minute office session.
-    await expect(items.first()).toContainText("Words 1–4 · Vocabulary 01: Part 1");
+    // Vocabulary: 4 new words a day (5 on Saturday, revision on Friday), a 30-minute office session.
+    await expect(items.first()).toContainText(
+      /(Words 1–[45]|Vocabulary revision) · Vocabulary 01: Part 1/,
+    );
     await expect(items.first()).toContainText("30 min · at the office");
     // The word day links to the vocabulary lecture behind it.
     await expect(items.first().getByRole("link", { name: /^Lecture/ })).toHaveAttribute(
@@ -329,7 +331,8 @@ test.describe("work-station", () => {
       await expect(page.getByRole("heading", { name: "Study session complete" })).toBeVisible();
       await expect(page.getByTestId("ws-session-complete")).toContainText("All ");
 
-      // Extra time: the next lecture in the plan is offered; ticking it counts for
+      // Extra time: with the lecture, its question bank (and daily exam, when the
+      // bank has its questions) done, the next lecture in the plan is offered; ticking it counts for
       // today, keeps it listed as an extra lecture and offers the one after it.
       const extra = page.getByTestId("ws-extra-item");
       await expect(extra).toHaveCount(1);

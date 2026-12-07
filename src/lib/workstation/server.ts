@@ -1,6 +1,6 @@
 import type { CurrentUser } from "@/lib/auth";
 import { parseLocalDateTime } from "@/lib/dates";
-import { addDays, startOfWeekKey } from "@/lib/planner";
+import { addDays, startOfWeekKey, weekdayOf } from "@/lib/planner";
 import { prisma } from "@/lib/prisma";
 import {
   DAY_START_MIN,
@@ -15,6 +15,8 @@ import {
 import {
   buildSchedule,
   topicFinishDays,
+  wordsFor,
+  WORDS_PER_DAY,
   type PlanSubject,
   type Schedule,
 } from "@/lib/workstation/schedule";
@@ -29,6 +31,9 @@ import { questionCount } from "@/lib/workstation/question-sources";
 import { LECTURE_BOOK_SLICES } from "@/lib/workstation/lecture-books";
 import { lectureParts } from "@/lib/workstation/lecture-parts";
 import { EXAM_CYCLES, todayItems, type ExamDone, type TodayItem } from "@/lib/workstation/today";
+
+/** First day of the vocabulary rule: no new words on Friday, 5 on Saturday. Before it, 4 every day. */
+const WORD_RULE_FROM = "2026-12-07";
 
 export type WsTopic = {
   id: string;
@@ -237,12 +242,15 @@ export async function getWorkstationData(
   }
   for (const c of plan.checks) if (c.key.startsWith("daily:")) vocabDays.add(c.day);
   const wordDays = [...vocabDays].filter((d) => d >= plan.startDay);
+  /** New words learned on these days: 4 a day before the Friday/Saturday rule, then wordsFor. */
+  const wordsOn = (days: readonly string[]) =>
+    days.reduce((n, d) => n + (d < WORD_RULE_FROM ? WORDS_PER_DAY : wordsFor(weekdayOf(d))), 0);
 
   // Side-track hours (Math): one StudyCheck per hour, keyed `side:<topicId>:<hour>`.
-  const sideHours = (keepToday: boolean) => {
+  const sideHours = (counts: (day: string) => boolean) => {
     const out: Record<string, number> = {};
     for (const c of plan.checks) {
-      if (!c.key.startsWith("side:") || (!keepToday && c.day === today)) continue;
+      if (!c.key.startsWith("side:") || !counts(c.day)) continue;
       const topicId = c.key.split(":")[1];
       out[topicId] = (out[topicId] ?? 0) + 1;
     }
@@ -285,10 +293,10 @@ export async function getWorkstationData(
     doneToday,
     lecturesDoneToday,
     dailyDoneToday: vocabDays.has(today),
-    vocabDaysDone: wordDays.length,
+    vocabWordsDone: wordsOn(wordDays),
     weeklyExamDays: daysOf("WEEKLY", true),
     mockDays: daysOf("MOCK", true),
-    sideHoursDone: sideHours(true),
+    sideHoursDone: sideHours(() => true),
   });
 
   // Today as it was planned this morning, before anything was ticked, so done
@@ -317,10 +325,10 @@ export async function getWorkstationData(
       doneToday: 0,
       lecturesDoneToday: 0,
       dailyDoneToday: false,
-      vocabDaysDone: wordDays.filter((d) => d !== today).length,
+      vocabWordsDone: wordsOn(wordDays.filter((d) => d !== today)),
       weeklyExamDays: daysOf("WEEKLY", false),
       mockDays: daysOf("MOCK", false),
-      sideHoursDone: sideHours(false),
+      sideHoursDone: sideHours((day) => day !== today),
     });
     const planned = morning.days[0]?.day === today ? morning.days[0] : undefined;
     if (planned) {
@@ -341,29 +349,42 @@ export async function getWorkstationData(
     }
   }
 
-  // The plan as it was made on the start day (nothing done), to measure progress against.
+  // The plan as it was made on the day it was last laid out (the start day, or
+  // the day it was re-laid out), to measure progress against: what was done
+  // before that day counts as done, and those earlier days plan what was done.
+  const rebaseDay =
+    plan.rebasedOn && plan.rebasedOn > plan.startDay ? plan.rebasedOn : plan.startDay;
+  const before = (day: string | null) => day !== null && day < rebaseDay;
+  const doneBefore = new Set(
+    subjects.flatMap((s) => s.topics.filter((t) => before(t.doneDay)).map((t) => t.id)),
+  );
   const baseline = buildSchedule({
     ...base,
     subjects: planSubjects.map((s) => ({
       ...s,
-      finalDone: false,
-      topics: s.topics.map((t) => ({ ...t, done: false, spentCycles: 0 })),
+      finalDone: finished.some(
+        (e) => e.kind === "SUBJECT_FINAL" && e.subjectId === s.id && before(e.day),
+      ),
+      topics: s.topics.map((t) =>
+        doneBefore.has(t.id) ? t : { ...t, done: false, spentCycles: 0 },
+      ),
     })),
-    today: plan.startDay,
+    today: rebaseDay,
     doneToday: 0,
     lecturesDoneToday: 0,
     dailyDoneToday: false,
-    vocabDaysDone: 0,
-    weeklyExamDays: [],
-    mockDays: [],
+    vocabWordsDone: wordsOn(wordDays.filter(before)),
+    weeklyExamDays: finished.filter((e) => e.kind === "WEEKLY" && before(e.day)).map((e) => e.day),
+    mockDays: finished.filter((e) => e.kind === "MOCK" && before(e.day)).map((e) => e.day),
+    sideHoursDone: sideHours((day) => before(day)),
   });
-  const plannedByDay = new Map<string, number>();
-  for (const day of topicFinishDays(baseline.days).values()) {
-    plannedByDay.set(day, (plannedByDay.get(day) ?? 0) + 1);
-  }
   const doneByDay = new Map<string, number>();
   for (const t of lectures) {
     if (t.doneDay) doneByDay.set(t.doneDay, (doneByDay.get(t.doneDay) ?? 0) + 1);
+  }
+  const plannedByDay = new Map<string, number>([...doneByDay].filter(([day]) => before(day)));
+  for (const day of topicFinishDays(baseline.days).values()) {
+    plannedByDay.set(day, (plannedByDay.get(day) ?? 0) + 1);
   }
   const progress = weeklyProgress({
     startDay: plan.startDay,

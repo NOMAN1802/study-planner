@@ -256,6 +256,9 @@ model StudyPlan {
   startDay     String
   learningDays Int      @default(80)
   revisionDays Int      @default(20)
+  /// Day the plan was last re-laid out (`YYYY-MM-DD`): weekly targets follow the
+  /// plan as made on this day; days before it count what was actually done.
+  rebasedOn    String?
   /// Extra off days (`YYYY-MM-DD`), e.g. government holidays: studied like a Friday.
   holidays     String[] @default([])
   createdAt    DateTime @default(now())
