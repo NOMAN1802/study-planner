@@ -561,7 +561,7 @@ model PushSubscription {
 model ReminderSent {
   id        String   @id @default(uuid()) @db.Uuid
   userId    String   @db.Uuid
-  /// "morning" or "evening".
+  /// "morning", "evening", or "session-<start minute>" (a study session's push).
   kind      String
   /// Local study day, `YYYY-MM-DD`.
   day       String

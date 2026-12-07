@@ -1,0 +1,263 @@
+/**
+ * A push 5 minutes before every study session of the day, following the
+ * printed timetable for the kind of day (office day, off day, Friday with one
+ * or two lectures, revision day). Pure: the scheduler route gathers the day's
+ * plan and calls these.
+ *
+ * Times are local wall-clock minutes. A study day runs 08:30 → 08:30, so the
+ * 5:20 am question bank belongs to the day before (its lectures).
+ */
+import { EXAM_SPEC } from "@/lib/workstation/exam";
+import type { Reminder } from "@/lib/workstation/reminders";
+import { DAY_START_MIN } from "@/lib/workstation/routine";
+import type { TodayItem } from "@/lib/workstation/today";
+
+/** How long before a session its push goes out. */
+export const SESSION_LEAD_MIN = 5;
+/** A push is still sent this long after its time, if a scheduler run was missed. */
+export const SESSION_WINDOW_MIN = 10;
+
+export type DayType = "office" | "off" | "friday-one" | "friday-two" | "revision" | "revision-off";
+
+type SessionKind =
+  | "vocab"
+  | "math"
+  | "video"
+  | "book"
+  | "qbank"
+  | "weekly-revision"
+  | "weekly-exam"
+  | "exams"
+  | "revision";
+
+export type Session = {
+  /** Local start minute (0–1439). */
+  startMin: number;
+  endMin: number;
+  kind: SessionKind;
+  /** Which of the day's lectures (video, book): 0 = A, 1 = B. */
+  lecture?: number;
+  /** Math hours this session takes from the day's Math items, in order. */
+  hours?: number;
+};
+
+const t = (h: number, m = 0) => h * 60 + m;
+const s = (from: number, to: number, kind: SessionKind, extra: Partial<Session> = {}) => ({
+  startMin: from,
+  endMin: to,
+  kind,
+  ...extra,
+});
+
+/** The daily exam (and any final or mock without a set time): any time 8:30 am – 11 pm. */
+const EXAMS = s(t(8, 30), t(23), "exams");
+const QBANK = s(t(5, 20), t(8, 20), "qbank");
+
+export const TIMETABLE: Record<DayType, readonly Session[]> = {
+  office: [
+    EXAMS,
+    s(t(9), t(9, 30), "vocab"),
+    s(t(9, 30), t(10, 30), "math", { hours: 1 }),
+    s(t(16, 45), t(18), "video", { lecture: 0 }),
+    s(t(18, 50), t(21, 50), "book", { lecture: 0 }),
+    s(t(21, 50), t(22, 50), "math", { hours: 1 }),
+    QBANK,
+  ],
+  off: [
+    EXAMS,
+    s(t(9), t(9, 30), "vocab"),
+    s(t(9, 30), t(11, 30), "math", { hours: 2 }),
+    s(t(11, 30), t(12, 45), "video", { lecture: 0 }),
+    s(t(12, 45), t(13, 45), "math", { hours: 1 }),
+    s(t(14, 30), t(17, 30), "book", { lecture: 0 }),
+    s(t(17, 30), t(18, 45), "video", { lecture: 1 }),
+    s(t(18, 50), t(21, 50), "book", { lecture: 1 }),
+    s(t(21, 50), t(22, 50), "math", { hours: 1 }),
+    QBANK,
+  ],
+  "friday-one": [
+    EXAMS,
+    s(t(9), t(9, 30), "vocab"),
+    s(t(9, 30), t(10, 30), "math", { hours: 1 }),
+    s(t(10, 30), t(11, 45), "video", { lecture: 0 }),
+    s(t(11, 45), t(13, 15), "weekly-revision"),
+    s(t(14), t(17), "weekly-revision"),
+    s(t(17), t(18, 30), "weekly-revision"),
+    s(t(18, 30), t(19), "weekly-exam"),
+    s(t(19), t(22), "book", { lecture: 0 }),
+    s(t(22), t(23), "math", { hours: 1 }),
+    QBANK,
+  ],
+  "friday-two": [
+    EXAMS,
+    s(t(9), t(9, 30), "vocab"),
+    s(t(9, 30), t(10, 45), "video", { lecture: 0 }),
+    s(t(10, 45), t(12), "video", { lecture: 1 }),
+    s(t(12), t(13), "weekly-revision"),
+    s(t(14), t(17), "book", { lecture: 0 }),
+    s(t(17), t(18, 15), "weekly-revision"),
+    s(t(18, 15), t(18, 45), "weekly-exam"),
+    s(t(18, 50), t(21, 50), "book", { lecture: 1 }),
+    s(t(21, 50), t(22, 50), "weekly-revision"),
+    QBANK,
+  ],
+  revision: [
+    EXAMS,
+    s(t(9), t(9, 30), "vocab"),
+    s(t(9, 30), t(10, 30), "revision"),
+    s(t(16, 45), t(18), "revision"),
+    s(t(18, 50), t(22, 50), "revision"),
+    s(t(5, 20), t(8, 20), "revision"),
+  ],
+  "revision-off": [
+    EXAMS,
+    s(t(9), t(9, 30), "vocab"),
+    s(t(9, 30), t(13), "revision"),
+    s(t(14), t(18), "revision"),
+    s(t(18, 50), t(22, 50), "revision"),
+    s(t(5, 20), t(8, 20), "revision"),
+  ],
+};
+
+/** Every start minute in any timetable: the scheduler loads the plan only near one of them. */
+const SESSION_STARTS: readonly number[] = [
+  ...new Set(Object.values(TIMETABLE).flatMap((d) => d.map((x) => x.startMin))),
+];
+
+/** Whether some session starts within the window at this minute (the minute a session would start now). */
+export function nearSession(minute: number): boolean {
+  return SESSION_STARTS.some((m) => minute >= m && minute < m + SESSION_WINDOW_MIN);
+}
+
+export function dayType(input: {
+  phase: "learning" | "revision";
+  holiday: boolean;
+  friday: boolean;
+  twoLectureFriday: boolean;
+}): DayType {
+  if (input.phase === "revision")
+    return input.holiday || input.friday ? "revision-off" : "revision";
+  if (input.holiday) return "off";
+  if (input.friday) return input.twoLectureFriday ? "friday-two" : "friday-one";
+  return "office";
+}
+
+/** ReminderSent.kind of a session (one per study day). */
+export function sessionKey(x: Session): string {
+  return `session-${x.startMin}`;
+}
+
+/** Sessions starting within the window, at `minute` (the minute a session would start now). */
+export function dueSessions(type: DayType, minute: number, sent: ReadonlySet<string>): Session[] {
+  return TIMETABLE[type].filter(
+    (x) =>
+      minute >= x.startMin && minute < x.startMin + SESSION_WINDOW_MIN && !sent.has(sessionKey(x)),
+  );
+}
+
+export function clock(min: number): string {
+  const h = Math.floor(min / 60) % 24;
+  const m = min % 60;
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${String(m).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
+}
+
+export type SessionContext = {
+  type: DayType;
+  /** The study day's planned items, each ticked done or not. */
+  items: readonly TodayItem[];
+  /** Lectures waiting for their daily exam ("Lit 07: …"). */
+  dailyExamsDue: readonly string[];
+};
+
+const exam = (k: keyof typeof EXAM_SPEC) =>
+  `${EXAM_SPEC[k].questions} questions, ${EXAM_SPEC[k].minutes} min`;
+
+/** Order within the study day: 08:30 first, the next morning last. */
+const dayOrder = (min: number) => (min < DAY_START_MIN ? min + 24 * 60 : min);
+
+/**
+ * The push for a session, or null when there is nothing to do in it (no such
+ * item that day, or already ticked: a lecture studied ahead, Math finished, …).
+ */
+export function sessionMessage(x: Session, ctx: SessionContext): Reminder | null {
+  const of = (k: TodayItem["kind"]) => ctx.items.filter((i) => i.kind === k);
+  const open = (xs: readonly TodayItem[]) => xs.filter((i) => !i.done);
+  const make = (title: string, lines: readonly string[]): Reminder | null =>
+    lines.length === 0
+      ? null
+      : {
+          title: `⏰ In ${SESSION_LEAD_MIN} min: ${title}`,
+          body: [...lines, `${clock(x.startMin)}–${clock(x.endMin)}`].join("\n"),
+          url: "/work-station",
+        };
+
+  switch (x.kind) {
+    case "vocab":
+      return make(
+        "Vocabulary",
+        open(of("daily")).map((i) => i.label),
+      );
+    case "math": {
+      // The day's Math hours in order, shared out over its Math sessions.
+      const before = TIMETABLE[ctx.type]
+        .filter((y) => y.kind === "math" && dayOrder(y.startMin) < dayOrder(x.startMin))
+        .reduce((n, y) => n + (y.hours ?? 0), 0);
+      const mine = open(of("side").slice(before, before + (x.hours ?? 1)));
+      return make(
+        mine.some((i) => i.atOffice) ? "Math video" : "Math",
+        mine.map((i) => i.label),
+      );
+    }
+    case "video":
+    case "book": {
+      const lecture = of("topic")[x.lecture ?? 0];
+      return lecture && !lecture.done
+        ? make(x.kind === "video" ? "Lecture video" : "Lecture book", [lecture.label])
+        : null;
+    }
+    case "qbank":
+      return make(
+        "Question bank",
+        open(of("revision")).map((i) => i.label.replace(/^Question bank: /, "")),
+      );
+    case "weekly-revision":
+      return make(
+        "Weekly revision",
+        open(of("weekly-revision")).map((i) => i.label),
+      );
+    case "weekly-exam": {
+      const finals = open(of("subject-final"));
+      if (finals.length > 0)
+        return make(
+          "Subject final",
+          finals.map((i) => `${i.label} (${exam("SUBJECT_FINAL")})`),
+        );
+      return make(
+        "Weekly exam",
+        open(of("weekly-exam")).map(() => `This week's lectures (${exam("WEEKLY")})`),
+      );
+    }
+    case "exams": {
+      // Fridays have a weekly-exam session of their own; on other days finals
+      // and the mock test are taken any time from 8:30.
+      const timed = TIMETABLE[ctx.type].some((y) => y.kind === "weekly-exam");
+      const lines = [
+        ...ctx.dailyExamsDue.map((l) => `Daily exam: ${l} (${exam("DAILY")})`),
+        ...(timed
+          ? []
+          : open(of("subject-final")).map((i) => `${i.label} (${exam("SUBJECT_FINAL")})`)),
+        ...open(of("mock")).map((i) => i.label),
+      ];
+      return make("Exams open", lines);
+    }
+    case "revision":
+      return make("Revision", [
+        ...new Set(
+          open([...of("subject-revision"), ...of("revision")]).map((i) =>
+            i.label.replace(/^Revise /, ""),
+          ),
+        ),
+      ]);
+  }
+}

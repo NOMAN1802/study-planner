@@ -1,0 +1,142 @@
+import { describe, expect, it } from "vitest";
+import {
+  TIMETABLE,
+  clock,
+  dayType,
+  dueSessions,
+  nearSession,
+  sessionMessage,
+  type Session,
+} from "@/lib/workstation/session-reminders";
+import type { TodayItem } from "@/lib/workstation/today";
+
+const item = (
+  kind: TodayItem["kind"],
+  label: string,
+  extra: Partial<TodayItem> = {},
+): TodayItem => ({
+  kind,
+  label,
+  cycles: kind === "daily" ? 0 : 1,
+  key: `${kind}:${label}`,
+  done: false,
+  via: kind === "topic" ? "topic" : "check",
+  ...extra,
+});
+const at = (h: number, m = 0) => h * 60 + m;
+const session = (type: keyof typeof TIMETABLE, h: number, m = 0): Session =>
+  TIMETABLE[type].find((x) => x.startMin === at(h, m))!;
+
+const officeDay: TodayItem[] = [
+  item("daily", "Words 41–44 · Vocabulary 01: Part 1"),
+  item("side", "Math 05 · hour 3 of 6", { atOffice: true }),
+  item("topic", "Lit 07: The Victorian Period"),
+  item("side", "Math 05 · hour 4 of 6"),
+  item("revision", "Question bank: Lit 07: The Victorian Period"),
+];
+
+describe("session timetable", () => {
+  it("has the office-day sessions of the printed routine", () => {
+    expect(TIMETABLE.office.map((x) => clock(x.startMin))).toEqual([
+      "8:30 am",
+      "9:00 am",
+      "9:30 am",
+      "4:45 pm",
+      "6:50 pm",
+      "9:50 pm",
+      "5:20 am",
+    ]);
+  });
+
+  it("picks the day's timetable", () => {
+    const base = {
+      phase: "learning" as const,
+      holiday: false,
+      friday: false,
+      twoLectureFriday: false,
+    };
+    expect(dayType(base)).toBe("office");
+    expect(dayType({ ...base, holiday: true })).toBe("off");
+    expect(dayType({ ...base, friday: true })).toBe("friday-one");
+    expect(dayType({ ...base, friday: true, twoLectureFriday: true })).toBe("friday-two");
+    expect(dayType({ ...base, phase: "revision" })).toBe("revision");
+    expect(dayType({ ...base, phase: "revision", friday: true })).toBe("revision-off");
+  });
+
+  it("is due from its start (read 5 minutes ahead) for 10 minutes, once", () => {
+    // At 8:55 the scheduler reads the plan at 9:00.
+    expect(dueSessions("office", at(9), new Set()).map((x) => x.kind)).toEqual(["vocab"]);
+    expect(dueSessions("office", at(9, 5), new Set()).map((x) => x.kind)).toEqual(["vocab"]);
+    expect(dueSessions("office", at(9, 10), new Set())).toEqual([]);
+    expect(dueSessions("office", at(9), new Set(["session-540"]))).toEqual([]);
+    expect(dueSessions("office", at(5, 20), new Set()).map((x) => x.kind)).toEqual(["qbank"]);
+    expect(nearSession(at(16, 45))).toBe(true);
+    expect(nearSession(at(15))).toBe(false);
+  });
+});
+
+describe("sessionMessage", () => {
+  const ctx = { type: "office" as const, items: officeDay, dailyExamsDue: [] };
+
+  it("says what each session of an office day is for", () => {
+    const msg = (h: number, m = 0) => sessionMessage(session("office", h, m), ctx);
+    expect(msg(9)).toEqual({
+      title: "⏰ In 5 min: Vocabulary",
+      body: "Words 41–44 · Vocabulary 01: Part 1\n9:00 am–9:30 am",
+      url: "/work-station",
+    });
+    expect(msg(9, 30)?.title).toBe("⏰ In 5 min: Math video");
+    expect(msg(9, 30)?.body).toContain("Math 05 · hour 3 of 6");
+    expect(msg(16, 45)?.title).toBe("⏰ In 5 min: Lecture video");
+    expect(msg(16, 45)?.body).toContain("Lit 07: The Victorian Period");
+    expect(msg(18, 50)?.title).toBe("⏰ In 5 min: Lecture book");
+    expect(msg(21, 50)?.title).toBe("⏰ In 5 min: Math");
+    expect(msg(21, 50)?.body).toContain("Math 05 · hour 4 of 6");
+    expect(msg(5, 20)?.title).toBe("⏰ In 5 min: Question bank");
+    expect(msg(5, 20)?.body).toBe("Lit 07: The Victorian Period\n5:20 am–8:20 am");
+  });
+
+  it("stays quiet when the session's work is already ticked or not planned", () => {
+    const done = officeDay.map((i) => (i.kind === "topic" ? { ...i, done: true } : i));
+    expect(sessionMessage(session("office", 16, 45), { ...ctx, items: done })).toBeNull();
+    // No exam due: no exams push.
+    expect(sessionMessage(session("office", 8, 30), ctx)).toBeNull();
+  });
+
+  it("announces the daily exam, and finals on days without a set exam time", () => {
+    const m = sessionMessage(session("office", 8, 30), {
+      ...ctx,
+      dailyExamsDue: ["Lit 06: The Romantic Period"],
+    });
+    expect(m?.title).toBe("⏰ In 5 min: Exams open");
+    expect(m?.body).toContain("Daily exam: Lit 06: The Romantic Period (20 questions, 15 min)");
+    const revision = sessionMessage(session("revision", 8, 30), {
+      type: "revision",
+      items: [item("subject-final", "Math + Mental Ability — final exam")],
+      dailyExamsDue: [],
+    });
+    expect(revision?.body).toContain("Math + Mental Ability — final exam");
+  });
+
+  it("on Friday, the weekly exam or the subject final at its own time", () => {
+    const friday = (items: TodayItem[]) =>
+      sessionMessage(session("friday-one", 18, 30), {
+        type: "friday-one",
+        items,
+        dailyExamsDue: [],
+      });
+    expect(friday([item("weekly-exam", "Weekly exam")])?.title).toBe("⏰ In 5 min: Weekly exam");
+    expect(friday([item("subject-final", "English — final exam")])?.title).toBe(
+      "⏰ In 5 min: Subject final",
+    );
+  });
+
+  it("shares an off day's 4 Math hours over its sessions", () => {
+    const items = [1, 2, 3, 4].map((h) => item("side", `Math 05 · hour ${h} of 6`));
+    const msg = (h: number, m = 0) =>
+      sessionMessage(session("off", h, m), { type: "off", items, dailyExamsDue: [] })?.body;
+    expect(msg(9, 30)).toContain("hour 1 of 6\nMath 05 · hour 2 of 6");
+    expect(msg(12, 45)).toContain("hour 3 of 6");
+    expect(msg(21, 50)).toContain("hour 4 of 6");
+  });
+});
