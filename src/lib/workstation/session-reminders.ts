@@ -10,6 +10,7 @@
 import { EXAM_SPEC } from "@/lib/workstation/exam";
 import type { Reminder } from "@/lib/workstation/reminders";
 import { DAY_START_MIN } from "@/lib/workstation/routine";
+import type { PlanItem } from "@/lib/workstation/schedule";
 import type { TodayItem } from "@/lib/workstation/today";
 
 /** How long before a session its push goes out. */
@@ -58,7 +59,8 @@ export const TIMETABLE: Record<DayType, readonly Session[]> = {
     EXAMS,
     s(t(9), t(9, 30), "vocab"),
     s(t(9, 30), t(10, 30), "math", { hours: 1 }),
-    s(t(16, 45), t(18), "video", { lecture: 0 }),
+    // At 1.25× speed.
+    s(t(16, 30), t(17, 45), "video", { lecture: 0 }),
     s(t(18, 50), t(21, 50), "book", { lecture: 0 }),
     s(t(21, 50), t(22, 50), "math", { hours: 1 }),
     QBANK,
@@ -105,7 +107,7 @@ export const TIMETABLE: Record<DayType, readonly Session[]> = {
     EXAMS,
     s(t(9), t(9, 30), "vocab"),
     s(t(9, 30), t(10, 30), "revision"),
-    s(t(16, 45), t(18), "revision"),
+    s(t(16, 30), t(17, 45), "revision"),
     s(t(18, 50), t(22, 50), "revision"),
     s(t(5, 20), t(8, 20), "revision"),
   ],
@@ -260,4 +262,104 @@ export function sessionMessage(x: Session, ctx: SessionContext): Reminder | null
         ),
       ]);
   }
+}
+
+type Placed = Pick<PlanItem, "kind" | "atOffice">;
+
+/**
+ * Indices of the day's items a session works on: the vocabulary, its share of
+ * the day's Math hours, lecture A or B (video, then book), the question bank,
+ * the weekly revision, the Friday exam or final, finals and the mock test on
+ * days without a set exam time, the revision of the day's subjects.
+ */
+export function sessionItems(x: Session, type: DayType, items: readonly Placed[]): number[] {
+  const idx = (pred: (i: Placed) => boolean) => items.flatMap((i, n) => (pred(i) ? [n] : []));
+  const timedExam = TIMETABLE[type].some((y) => y.kind === "weekly-exam");
+  switch (x.kind) {
+    case "vocab":
+      return idx((i) => i.kind === "daily");
+    case "math": {
+      const before = TIMETABLE[type]
+        .filter((y) => y.kind === "math" && dayOrder(y.startMin) < dayOrder(x.startMin))
+        .reduce((n, y) => n + (y.hours ?? 0), 0);
+      return idx((i) => i.kind === "side").slice(before, before + (x.hours ?? 1));
+    }
+    case "video":
+    case "book":
+      return idx((i) => i.kind === "topic").slice(x.lecture ?? 0, (x.lecture ?? 0) + 1);
+    case "qbank":
+      return idx((i) => i.kind === "revision");
+    case "weekly-revision":
+      return idx((i) => i.kind === "weekly-revision");
+    case "weekly-exam":
+      return idx((i) => i.kind === "weekly-exam" || i.kind === "subject-final");
+    case "exams":
+      return idx((i) => i.kind === "mock" || (!timedExam && i.kind === "subject-final"));
+    case "revision":
+      return idx((i) => i.kind === "revision" || i.kind === "subject-revision");
+  }
+}
+
+const SESSION_TITLE: Record<SessionKind, string> = {
+  vocab: "Vocabulary",
+  math: "Math",
+  video: "Lecture video",
+  book: "Lecture book",
+  qbank: "Question bank",
+  "weekly-revision": "Weekly revision",
+  "weekly-exam": "Weekly exam",
+  exams: "Exams, any time until 11 pm",
+  revision: "Revision",
+};
+
+export type PlannedSession = Session & {
+  title: string;
+  /** The day's items this session works on (indices). */
+  items: number[];
+  /** Starts the next morning (before 08:30), still part of this study day. */
+  nextMorning: boolean;
+};
+
+/** The study day's sessions in order (08:30 first, the next morning last), with their items. */
+export function daySessions(type: DayType, items: readonly Placed[]): PlannedSession[] {
+  return [...TIMETABLE[type]]
+    .sort((a, b) => dayOrder(a.startMin) - dayOrder(b.startMin))
+    .map((x) => {
+      const mine = sessionItems(x, type, items);
+      const office = x.kind === "math" && mine.some((n) => items[n].atOffice);
+      return {
+        ...x,
+        title:
+          x.kind === "math"
+            ? office
+              ? "Math video"
+              : "Math practice"
+            : x.kind === "video" && type === "office"
+              ? "Lecture video (1.25× speed)"
+              : SESSION_TITLE[x.kind],
+        items: mine,
+        nextMorning: x.startMin < DAY_START_MIN,
+      };
+    });
+}
+
+/** When each of the day's items is studied, e.g. "Video 4:30–5:45 pm · Book 6:50–9:50 pm". */
+export function itemTimes(type: DayType, items: readonly Placed[]): string[] {
+  const out = items.map(() => [] as string[]);
+  const range = (x: Session) =>
+    `${clock(x.startMin)}–${clock(x.endMin)}`
+      .replace(/ am–(.*) am$/, "–$1 am")
+      .replace(/ pm–(.*) pm$/, "–$1 pm");
+  for (const x of daySessions(type, items)) {
+    const when =
+      x.kind === "video"
+        ? `Video ${range(x)}`
+        : x.kind === "book"
+          ? `Book ${range(x)}`
+          : x.nextMorning
+            ? `Next morning ${range(x)}`
+            : range(x);
+    for (const n of x.items) if (!out[n].includes(when)) out[n].push(when);
+  }
+  return out.map((xs) => xs.join(" · "));
 }

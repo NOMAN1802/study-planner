@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   TIMETABLE,
   clock,
+  daySessions,
   dayType,
+  itemTimes,
   dueSessions,
   nearSession,
   sessionMessage,
@@ -41,7 +43,7 @@ describe("session timetable", () => {
       "8:30 am",
       "9:00 am",
       "9:30 am",
-      "4:45 pm",
+      "4:30 pm",
       "6:50 pm",
       "9:50 pm",
       "5:20 am",
@@ -70,7 +72,7 @@ describe("session timetable", () => {
     expect(dueSessions("office", at(9, 10), new Set())).toEqual([]);
     expect(dueSessions("office", at(9), new Set(["session-540"]))).toEqual([]);
     expect(dueSessions("office", at(5, 20), new Set()).map((x) => x.kind)).toEqual(["qbank"]);
-    expect(nearSession(at(16, 45))).toBe(true);
+    expect(nearSession(at(16, 30))).toBe(true);
     expect(nearSession(at(15))).toBe(false);
   });
 });
@@ -87,8 +89,8 @@ describe("sessionMessage", () => {
     });
     expect(msg(9, 30)?.title).toBe("⏰ In 5 min: Math video");
     expect(msg(9, 30)?.body).toContain("Math 05 · hour 3 of 6");
-    expect(msg(16, 45)?.title).toBe("⏰ In 5 min: Lecture video");
-    expect(msg(16, 45)?.body).toContain("Lit 07: The Victorian Period");
+    expect(msg(16, 30)?.title).toBe("⏰ In 5 min: Lecture video");
+    expect(msg(16, 30)?.body).toContain("Lit 07: The Victorian Period");
     expect(msg(18, 50)?.title).toBe("⏰ In 5 min: Lecture book");
     expect(msg(21, 50)?.title).toBe("⏰ In 5 min: Math");
     expect(msg(21, 50)?.body).toContain("Math 05 · hour 4 of 6");
@@ -98,7 +100,7 @@ describe("sessionMessage", () => {
 
   it("stays quiet when the session's work is already ticked or not planned", () => {
     const done = officeDay.map((i) => (i.kind === "topic" ? { ...i, done: true } : i));
-    expect(sessionMessage(session("office", 16, 45), { ...ctx, items: done })).toBeNull();
+    expect(sessionMessage(session("office", 16, 30), { ...ctx, items: done })).toBeNull();
     // No exam due: no exams push.
     expect(sessionMessage(session("office", 8, 30), ctx)).toBeNull();
   });
@@ -138,5 +140,31 @@ describe("sessionMessage", () => {
     expect(msg(9, 30)).toContain("hour 1 of 6\nMath 05 · hour 2 of 6");
     expect(msg(12, 45)).toContain("hour 3 of 6");
     expect(msg(21, 50)).toContain("hour 4 of 6");
+  });
+});
+
+describe("Today's timetable", () => {
+  it("gives each office-day item its time in the routine", () => {
+    expect(itemTimes("office", officeDay)).toEqual([
+      "9:00–9:30 am",
+      "9:30–10:30 am",
+      "Video 4:30–5:45 pm · Book 6:50–9:50 pm",
+      "9:50–10:50 pm",
+      "Next morning 5:20–8:20 am",
+    ]);
+  });
+
+  it("lists the sessions in the study day's order, the question bank last", () => {
+    const sessions = daySessions("office", officeDay);
+    expect(sessions.map((x) => [clock(x.startMin), x.title])).toEqual([
+      ["8:30 am", "Exams, any time until 11 pm"],
+      ["9:00 am", "Vocabulary"],
+      ["9:30 am", "Math video"],
+      ["4:30 pm", "Lecture video (1.25× speed)"],
+      ["6:50 pm", "Lecture book"],
+      ["9:50 pm", "Math practice"],
+      ["5:20 am", "Question bank"],
+    ]);
+    expect(sessions.at(-1)).toMatchObject({ nextMorning: true, items: [4] });
   });
 });

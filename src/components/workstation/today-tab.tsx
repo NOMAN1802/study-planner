@@ -1,4 +1,4 @@
-import { Briefcase, CheckCircle2 } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import {
@@ -17,16 +17,14 @@ import type { ExamChoices } from "@/lib/workstation/exam-server";
 import { Bar, Stat, StatStrip } from "@/components/workstation/ws-header";
 import { cn } from "@/lib/utils";
 import {
-  KIND_LABEL,
   DAY_START_MIN,
-  WEEKDAY_SHORT,
-  cycleMarks,
+  FRIDAY,
   formatMinute,
   studyCyclesByWeekday,
-  studyDaySlots,
   weekCycles,
 } from "@/lib/workstation/routine";
-import { VOCAB_MINUTES, cycleLabels, type PlanItem } from "@/lib/workstation/schedule";
+import { isTwoLectureFriday, type PlanItem } from "@/lib/workstation/schedule";
+import { clock, dayType, daySessions, itemTimes } from "@/lib/workstation/session-reminders";
 import { aheadSteps, todayProgress, type AheadStep, type TodayItem } from "@/lib/workstation/today";
 import type { WorkstationData } from "@/lib/workstation/server";
 
@@ -57,17 +55,23 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
   const dayNumber = daysBetween(plan.startDay, now.dayKey) + 1;
   const totalDays = plan.learningDays + plan.revisionDays;
 
-  // Today's items laid over the routine's cycles, in plan order.
-  const labels = cycleLabels(items);
-  const daySlots = studyDaySlots(slots, now.weekday, data.isHoliday);
-  const marksBySlot = new Map<string, { start: number; end: number; index: number }[]>();
-  let k = 0;
-  for (const slot of daySlots) {
-    marksBySlot.set(
-      slot.id,
-      cycleMarks(slot).map((m) => ({ start: m.start, end: m.end, index: k++ })),
-    );
-  }
+  // The day's timetable (the printed routine for an office day, an off day, a
+  // Friday with one or two lectures, a revision day): when each item is studied.
+  const type = dayType({
+    phase:
+      schedule.days.find((d) => d.day === now.dayKey)?.phase === "revision"
+        ? "revision"
+        : "learning",
+    holiday: data.isHoliday,
+    friday: now.weekday === FRIDAY,
+    twoLectureFriday: isTwoLectureFriday(now.dayKey, plan.startDay),
+  });
+  const times = itemTimes(type, items);
+  const dailyExamsDue = (exam?.topics ?? []).filter((t) => t.dailyDue).map((t) => t.lecture);
+  const sessions = daySessions(type, items).filter(
+    (x) => x.items.length > 0 || (x.kind === "exams" && dailyExamsDue.length > 0),
+  );
+  const inDay = (min: number) => (min < DAY_START_MIN ? min + 24 * 60 : min);
 
   return (
     <div className="flex flex-col gap-4">
@@ -208,13 +212,9 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
                       <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-fg-muted">
                         <span>{KIND_TEXT[item.kind]}</span>
                         <span className="font-mono tabular-nums">
-                          {item.kind === "daily"
-                            ? `${VOCAB_MINUTES} min · at the office`
-                            : item.kind === "side"
-                              ? item.atOffice
-                                ? "1 hour · at the office"
-                                : "1 hour · routine"
-                              : plural(item.cycles, "hour")}
+                          {times[i] ||
+                            (item.kind === "daily" ? "30 min" : plural(item.cycles, "hour"))}
+                          {item.atOffice || item.kind === "daily" ? " · at the office" : ""}
                         </span>
                         {topic &&
                         (item.kind === "topic" || item.kind === "daily" || item.kind === "side") ? (
@@ -279,72 +279,59 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
               {formatMinute(now.minute)}
             </span>
           </header>
-          {daySlots.length === 0 ? (
-            <p className="p-4 text-sm text-fg-muted">
-              Nothing in today&apos;s routine.{" "}
-              <Link href="/work-station/routine" className="text-accent hover:underline">
-                Edit routine
-              </Link>
-            </p>
+          {sessions.length === 0 ? (
+            <p className="p-4 text-sm text-fg-muted">Nothing planned in today&apos;s routine.</p>
           ) : (
             <ol className="flex flex-col gap-1 p-3" aria-label="Today's routine">
-              {daySlots.map((slot) => {
-                const isNow = slot.startMin <= now.minute && now.minute < slot.endMin;
+              {sessions.map((x) => {
+                const isNow =
+                  inDay(x.startMin) <= inDay(now.minute) && inDay(now.minute) < inDay(x.endMin);
+                const done = started && x.items.length > 0 && x.items.every((n) => items[n].done);
+                const lines =
+                  x.kind === "exams"
+                    ? [
+                        ...dailyExamsDue.map((l) => `Daily exam: ${l}`),
+                        ...x.items.map((n) => items[n].label),
+                      ]
+                    : x.items.map((n) => items[n].label);
                 return (
                   <li
-                    key={slot.id}
+                    key={x.startMin}
                     className={cn(
                       "rounded-sm border px-3 py-2",
                       isNow ? "border-mark bg-mark-soft" : "border-transparent",
                     )}
                     aria-current={isNow ? "time" : undefined}
+                    data-testid="ws-session"
                   >
                     <div className="flex items-center justify-between gap-2 text-sm">
-                      <span className="inline-flex items-center gap-2 font-medium">
-                        {slot.kind === "OFFICE" ? (
-                          <Briefcase className="size-3.5 text-fg-muted" aria-hidden />
-                        ) : null}
-                        {slot.label}
-                        {slot.startMin < DAY_START_MIN ? (
+                      <span
+                        className={cn(
+                          "inline-flex items-center gap-2 font-medium",
+                          done && "text-fg-subtle line-through",
+                        )}
+                      >
+                        {x.title}
+                        {x.nextMorning ? (
                           <span className="rounded-sm bg-surface-2 px-1.5 py-px text-[11px] font-normal text-fg-muted">
-                            {WEEKDAY_SHORT[slot.weekday]}{" "}
-                            {slot.startMin < 4 * 60 ? "night" : "morning"}
+                            next morning
                           </span>
                         ) : null}
                       </span>
-                      <span className="font-mono text-xs text-fg-muted tabular-nums">
-                        {formatMinute(slot.startMin)}–{formatMinute(slot.endMin)}
+                      <span className="shrink-0 font-mono text-xs text-fg-muted tabular-nums">
+                        {clock(x.startMin)}–{clock(x.endMin)}
                       </span>
                     </div>
-                    {slot.kind !== "STUDY" ? (
-                      <span className="text-xs text-fg-muted">{KIND_LABEL[slot.kind]}</span>
-                    ) : (
-                      <ul className="mt-2 flex flex-col gap-1" aria-label={`${slot.label} cycles`}>
-                        {(marksBySlot.get(slot.id) ?? []).map((m) => {
-                          const item = labels[m.index];
-                          const done = started && item?.done === true;
-                          const label = item?.label;
-                          const live = now.minute >= m.start && now.minute < m.end;
-                          return (
-                            <li
-                              key={m.start}
-                              className={cn(
-                                "flex items-baseline gap-2 text-xs",
-                                done ? "text-fg-subtle" : "text-fg-muted",
-                                live && "font-medium text-fg",
-                              )}
-                            >
-                              <span className="w-11 shrink-0 font-mono tabular-nums">
-                                {formatMinute(m.start)}
-                              </span>
-                              <span className={cn("truncate", done && "line-through")}>
-                                {label ?? "Free cycle"}
-                              </span>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    )}
+                    <ul className="mt-1 flex flex-col gap-0.5">
+                      {lines.map((l) => (
+                        <li
+                          key={l}
+                          className={cn("truncate text-xs text-fg-muted", done && "line-through")}
+                        >
+                          {l}
+                        </li>
+                      ))}
+                    </ul>
                   </li>
                 );
               })}
