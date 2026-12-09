@@ -11,6 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { SESSION_LEAD_MIN } from "@/lib/workstation/session-reminders";
 
 export type PhoneDevice = { endpoint: string; device: string | null; lastError: string | null };
 
@@ -169,7 +170,10 @@ export function PhoneNotifications({ publicKey, devices, morning, evening, on }:
       <p className="text-sm text-fg-muted">
         Study reminders arrive on your phone even when the app is closed: the morning one lists
         today&apos;s lectures (or the subject final / Friday&apos;s weekly exam), the evening one
-        what is still open, including the daily, weekly and final exams.
+        what is still open, including the daily, weekly and final exams. A push also comes{" "}
+        {SESSION_LEAD_MIN} minutes before every study session in the routine: vocabulary, math, the
+        lecture video and book, the next morning&apos;s question bank, the daily exam, and
+        Friday&apos;s weekly revision and weekly exam.
       </p>
 
       <div className="flex flex-col gap-3 rounded-sm border border-border p-4">
@@ -253,7 +257,7 @@ export function PhoneNotifications({ publicKey, devices, morning, evening, on }:
             defaultChecked={on}
             className="size-4 rounded-sm accent-(--accent)"
           />
-          Send the daily reminders
+          Send the daily reminders and a push {SESSION_LEAD_MIN} minutes before every session
         </label>
         <div>
           <Button type="submit" variant="secondary" disabled={pending}>

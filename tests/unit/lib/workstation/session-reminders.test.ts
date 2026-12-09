@@ -7,6 +7,7 @@ import {
   itemTimes,
   dueSessions,
   nearSession,
+  printedTimetable,
   sessionMessage,
   type Session,
 } from "@/lib/workstation/session-reminders";
@@ -164,5 +165,36 @@ describe("Today's timetable", () => {
       ["5:20 am", "Question bank"],
     ]);
     expect(sessions.at(-1)).toMatchObject({ nextMorning: true, items: [4] });
+  });
+});
+
+describe("printedTimetable", () => {
+  const rows = (type: "office" | "off" | "friday") =>
+    printedTimetable(type).map((r) => `${r.time} | ${r.label} | ${r.length}`);
+
+  it("lists an office day as printed, ending with the next day's question bank and exam", () => {
+    expect(rows("office")).toEqual([
+      "9:00–9:30 am | Vocabulary at the office (5 words on Saturday) | 30 min",
+      "9:30–10:30 am | Math video at the office | 1 h",
+      "4:30–5:45 pm | Lecture video at the office, 1.25× speed | 1 h 15",
+      "6:50–9:50 pm | Lecture book | 3 h",
+      "9:50–10:50 pm | Math book and practice | 1 h",
+      "next day 5:20–8:20 am | Question bank on the lecture | 3 h",
+      "next day 8:30 am–11:00 pm | Daily exam, 20 questions | 15 min",
+    ]);
+  });
+
+  it("gives an off day two lectures and Friday one, with 6 h of weekly revision", () => {
+    expect(rows("off").filter((r) => r.includes("Lecture"))).toEqual([
+      "11:30 am–12:45 pm | Lecture A video | 1 h 15",
+      "2:30–5:30 pm | Lecture A book | 3 h",
+      "5:30–6:45 pm | Lecture B video | 1 h 15",
+      "6:50–9:50 pm | Lecture B book | 3 h",
+    ]);
+    const friday = rows("friday");
+    expect(friday.filter((r) => r.includes("Lecture"))).toHaveLength(2);
+    expect(friday).toContain("5:00–6:30 pm | Weekly revision (6 h in all) | 1 h 30");
+    expect(friday).toContain("6:30–7:00 pm | Weekly exam (a subject final takes 1 h) | 30 min");
+    expect(friday.at(-1)).toBe("Sat 5:20–8:20 am | Question bank | 3 h");
   });
 });

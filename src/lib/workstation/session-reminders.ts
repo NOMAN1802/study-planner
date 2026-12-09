@@ -349,3 +349,108 @@ export function itemTimes(type: DayType, items: readonly Placed[]): string[] {
   }
   return out.map((xs) => xs.join(" · "));
 }
+
+export type TimetableRow = {
+  /** e.g. "9:00–9:30 am", "next day 5:20–8:20 am". */
+  time: string;
+  label: string;
+  /** e.g. "30 min", "1 h 15". */
+  length: string;
+  /** The lecture's own work (video, book, question bank) and the exams. */
+  main: boolean;
+};
+
+const length = (min: number) =>
+  min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60}` : ""}`;
+
+const range = (from: number, to: number) =>
+  `${clock(from)}–${clock(to)}`.replace(/ am–(.*) am$/, "–$1 am").replace(/ pm–(.*) pm$/, "–$1 pm");
+
+/**
+ * The printed routine for a kind of day, in the order the work is done: the
+ * day's sessions from 9:00, the next morning's question bank, then the daily
+ * exam on the lecture (any time 8:30 am–11 pm the next day). The phone gets a
+ * push SESSION_LEAD_MIN minutes before each.
+ */
+export function printedTimetable(type: "office" | "off" | "friday"): TimetableRow[] {
+  const next = type === "friday" ? "Sat" : "next day";
+  const sessions = [...TIMETABLE[type]]
+    .filter((x) => x.kind !== "exams")
+    .sort((a, b) => dayOrder(a.startMin) - dayOrder(b.startMin));
+  const revisionHours =
+    TIMETABLE[type]
+      .filter((y) => y.kind === "weekly-revision")
+      .reduce((sum, y) => sum + y.endMin - y.startMin, 0) / 60;
+  let math = 0;
+  let revision = 0;
+  const rows = sessions.map((x): TimetableRow => {
+    const ab = type === "off" ? ` ${"AB"[x.lecture ?? 0]}` : "";
+    let label: string;
+    switch (x.kind) {
+      case "vocab":
+        label =
+          type === "office"
+            ? "Vocabulary at the office (5 words on Saturday)"
+            : type === "friday"
+              ? "Vocabulary revision, no new words"
+              : "Vocabulary";
+        break;
+      case "math":
+        math += 1;
+        label =
+          type === "office"
+            ? math === 1
+              ? "Math video at the office"
+              : "Math book and practice"
+            : math === 1
+              ? (x.hours ?? 1) > 1
+                ? "Math videos"
+                : "Math video"
+              : "Math practice";
+        break;
+      case "video":
+        label =
+          type === "office" ? "Lecture video at the office, 1.25× speed" : `Lecture${ab} video`;
+        break;
+      case "book":
+        label = `Lecture${ab} book`;
+        break;
+      case "qbank":
+        label =
+          type === "office"
+            ? "Question bank on the lecture"
+            : type === "off"
+              ? "Question bank, A and B"
+              : "Question bank";
+        break;
+      case "weekly-revision":
+        revision += 1;
+        label =
+          revision === TIMETABLE[type].filter((y) => y.kind === "weekly-revision").length
+            ? `Weekly revision (${revisionHours} h in all)`
+            : "Weekly revision";
+        break;
+      case "weekly-exam":
+        label = "Weekly exam (a subject final takes 1 h)";
+        break;
+      default:
+        label = "Revision";
+    }
+    const morning = x.startMin < DAY_START_MIN;
+    return {
+      time: `${morning ? `${next} ` : ""}${range(x.startMin, x.endMin)}`,
+      label,
+      length: length(x.endMin - x.startMin),
+      main: ["video", "book", "qbank", "weekly-exam"].includes(x.kind),
+    };
+  });
+  if (type === "office") {
+    rows.push({
+      time: `next day ${range(EXAMS.startMin, EXAMS.endMin)}`,
+      label: `Daily exam, ${EXAM_SPEC.DAILY.questions} questions`,
+      length: length(EXAM_SPEC.DAILY.minutes),
+      main: true,
+    });
+  }
+  return rows;
+}

@@ -36,6 +36,22 @@ describe("RoutineTab", () => {
     expect(within(days[0]).getAllByText("Office").length).toBeGreaterThanOrEqual(1);
   });
 
+  it("shows the printed timetable for office days, off days and Friday", () => {
+    render(<RoutineTab slots={slots} />);
+    const timetable = screen.getByTestId("ws-timetable");
+    expect(within(timetable).getByText(/push 5 minutes before each session/)).toBeInTheDocument();
+    expect(
+      within(timetable)
+        .getAllByRole("heading", { level: 3 })
+        .map((h) => h.textContent),
+    ).toEqual(["Saturday to Thursday", "Off day", "Friday"]);
+    expect(
+      within(timetable).getByText("Lecture video at the office, 1.25× speed"),
+    ).toBeInTheDocument();
+    expect(within(timetable).getByText("Daily exam, 20 questions")).toBeInTheDocument();
+    expect(within(timetable).getByText("Sat 5:20–8:20 am")).toBeInTheDocument();
+  });
+
   it("warns when the week no longer adds up to 57", () => {
     render(
       <RoutineTab

@@ -21,6 +21,7 @@ import {
   weekCycles,
 } from "@/lib/workstation/routine";
 import type { WsSlot } from "@/lib/workstation/server";
+import { SESSION_LEAD_MIN, printedTimetable } from "@/lib/workstation/session-reminders";
 
 /** The default routine's weekly study cycles (7 a day on office days, 15 on Friday). */
 const TARGET = weekCycles(defaultRoutine());
@@ -79,6 +80,9 @@ export function RoutineTab({ slots }: { slots: WsSlot[] }) {
         </p>
       ) : null}
 
+      <Timetable />
+
+      <h2 className="font-display text-base font-medium tracking-tight">Day by day</h2>
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {WEEK_ORDER.map((weekday) => {
           const daySlots = slotsForWeekday(slots, weekday);
@@ -250,5 +254,58 @@ function SlotForm({
         </Button>
       </div>
     </form>
+  );
+}
+
+const TIMETABLE_DAYS = [
+  { type: "office", title: "Saturday to Thursday", note: "Office day · one lecture" },
+  {
+    type: "off",
+    title: "Off day",
+    note: "A holiday that isn't a Friday · two lectures, no weekly exam",
+  },
+  { type: "friday", title: "Friday", note: "One lecture · weekly revision and the weekly exam" },
+] as const;
+
+/** The printed routine: the times the study sessions (and their pushes) follow. */
+function Timetable() {
+  return (
+    <section aria-labelledby="timetable" className="flex flex-col gap-3" data-testid="ws-timetable">
+      <div>
+        <h2 id="timetable" className="font-display text-base font-medium tracking-tight">
+          Study timetable
+        </h2>
+        <p className="text-sm text-fg-muted">
+          Your phone gets a push {SESSION_LEAD_MIN} minutes before each session, when reminders are
+          on in Settings. Each lecture gets its question bank the next morning and its daily exam
+          that day.
+        </p>
+      </div>
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        {TIMETABLE_DAYS.map((day) => (
+          <div key={day.type} className="rounded-sm border border-border bg-surface">
+            <header className="px-4 pt-3 pb-2 sm:px-5">
+              <h3 className="font-display text-sm font-medium tracking-tight">{day.title}</h3>
+              <p className="text-xs text-fg-muted">{day.note}</p>
+            </header>
+            <ul className="divide-y divide-border">
+              {printedTimetable(day.type).map((row) => (
+                <li key={row.time} className="flex gap-3 px-4 py-2 sm:px-5">
+                  <span className="w-32 shrink-0 font-mono text-xs text-fg-muted tabular-nums">
+                    {row.time}
+                  </span>
+                  <span className={cn("min-w-0 flex-1 text-sm", row.main && "font-medium")}>
+                    {row.label}
+                  </span>
+                  <span className="shrink-0 font-mono text-xs text-fg-muted tabular-nums">
+                    {row.length}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
