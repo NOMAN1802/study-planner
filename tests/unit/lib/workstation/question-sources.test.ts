@@ -24,8 +24,22 @@ describe("questionSources", () => {
   it("leaves every other lecture on its own questions", () => {
     const own = { subject: BANGLA, lecture: chapters[0] };
     expect(questionSources(own)).toEqual([own]);
-    const grammar = { subject: BANGLA, lecture: titles.find((t) => t.startsWith("ব্যাকরণ"))! };
+    const grammar = { subject: BANGLA, lecture: "ব্যাকরণ ০৩: ধ্বনি ও বর্ণ" };
     expect(questionSources(grammar)).toEqual([grammar]);
+  });
+
+  it("draws a merged lecture's questions from its parts' old titles too", () => {
+    const samas = { subject: BANGLA, lecture: "ব্যাকরণ ০৯–১০: সমাস" };
+    expect(questionSources(samas).map((l) => l.lecture)).toEqual([
+      "ব্যাকরণ ০৯–১০: সমাস",
+      "ব্যাকরণ ০৯: সমাস-১",
+      "ব্যাকরণ ১০: সমাস-২",
+    ]);
+    const english = {
+      subject: "English Literature + Grammar",
+      lecture: "Grammar 1: Basic & Gerund Participle",
+    };
+    expect(questionCount(english, () => 10)).toBe(30);
   });
 
   it("expands picked lectures without repeats", () => {

@@ -1,7 +1,7 @@
 /**
  * A push 5 minutes before every study session of the day, following the
- * printed timetable for the kind of day (office day, off day, Friday with one
- * or two lectures, revision day). Pure: the scheduler route gathers the day's
+ * printed timetable for the kind of day (office day, off day, Friday (one
+ * lecture), revision day). Pure: the scheduler route gathers the day's
  * plan and calls these.
  *
  * Times are local wall-clock minutes. A study day runs 08:30 → 08:30, so the
@@ -18,7 +18,7 @@ export const SESSION_LEAD_MIN = 5;
 /** A push is still sent this long after its time, if a scheduler run was missed. */
 export const SESSION_WINDOW_MIN = 10;
 
-export type DayType = "office" | "off" | "friday-one" | "friday-two" | "revision" | "revision-off";
+export type DayType = "office" | "off" | "friday" | "revision" | "revision-off";
 
 type SessionKind =
   | "vocab"
@@ -77,7 +77,7 @@ export const TIMETABLE: Record<DayType, readonly Session[]> = {
     s(t(21, 50), t(22, 50), "math", { hours: 1 }),
     QBANK,
   ],
-  "friday-one": [
+  friday: [
     EXAMS,
     s(t(9), t(9, 30), "vocab"),
     s(t(9, 30), t(10, 30), "math", { hours: 1 }),
@@ -88,19 +88,6 @@ export const TIMETABLE: Record<DayType, readonly Session[]> = {
     s(t(18, 30), t(19), "weekly-exam"),
     s(t(19), t(22), "book", { lecture: 0 }),
     s(t(22), t(23), "math", { hours: 1 }),
-    QBANK,
-  ],
-  "friday-two": [
-    EXAMS,
-    s(t(9), t(9, 30), "vocab"),
-    s(t(9, 30), t(10, 45), "video", { lecture: 0 }),
-    s(t(10, 45), t(12), "video", { lecture: 1 }),
-    s(t(12), t(13), "weekly-revision"),
-    s(t(14), t(17), "book", { lecture: 0 }),
-    s(t(17), t(18, 15), "weekly-revision"),
-    s(t(18, 15), t(18, 45), "weekly-exam"),
-    s(t(18, 50), t(21, 50), "book", { lecture: 1 }),
-    s(t(21, 50), t(22, 50), "weekly-revision"),
     QBANK,
   ],
   revision: [
@@ -135,12 +122,11 @@ export function dayType(input: {
   phase: "learning" | "revision";
   holiday: boolean;
   friday: boolean;
-  twoLectureFriday: boolean;
 }): DayType {
   if (input.phase === "revision")
     return input.holiday || input.friday ? "revision-off" : "revision";
   if (input.holiday) return "off";
-  if (input.friday) return input.twoLectureFriday ? "friday-two" : "friday-one";
+  if (input.friday) return "friday";
   return "office";
 }
 

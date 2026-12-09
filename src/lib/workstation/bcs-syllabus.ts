@@ -1,5 +1,6 @@
 // BCS Preliminary lectures: one lecture per video of Doc/study-resource/*.pdf
-// (164 lecture videos), titled as in those PDFs. Within each subject the
+// (164 lecture videos, 154 lectures: split topics are one lecture each, their
+// videos kept as part 1 and part 2), titled as in those PDFs. Within each subject the
 // videos follow the class order of Doc/New Routine .pdf. Subjects are in the
 // default study order (hardest first). Vocabulary is studied every day
 // alongside whichever subject is current.
@@ -39,6 +40,20 @@ export const VOCABULARY_LECTURES: readonly SyllabusTopic[] = [
 export const SIDE_TRACK_SUBJECTS: ReadonlySet<string> = new Set(["Math + Mental Ability"]);
 
 /**
+ * Lectures studied in their subject's revision days (REVISION_PLAN) instead of
+ * in the lecture order: short or practice-only sessions.
+ */
+export const REVISION_ONLY_LECTURES: ReadonlySet<string> = new Set([
+  "Grammar 17: Spelling",
+  "সাহিত্য ১৪: বাংলা সাহিত্যের প্রশ্ন সলভ সেশন-১",
+  "সাহিত্য ১৫: বাংলা সাহিত্যের প্রশ্ন সলভ সেশন-২",
+  "সাহিত্য ১৬: বাংলা সাহিত্যের প্রশ্ন সলভ সেশন-৩",
+]);
+
+/** Vocabulary words in all: four a day across the plan (the last lecture covers fewer). */
+export const VOCAB_TOTAL_WORDS = 420;
+
+/**
  * The revision phase, in order: whole days given to one subject (or two
  * sharing a day). Subjects are named as in BCS_SYLLABUS. 18 days: Math, the
  * longest subject, gets 3, and the last 3 (no subjects) are full-syllabus
@@ -57,9 +72,8 @@ export const REVISION_PLAN: readonly { subjects: readonly string[]; days: number
 ];
 export const REVISION_PLAN_DAYS = REVISION_PLAN.reduce((n, b) => n + b.days, 0);
 /**
- * Lectures: 1 a day Saturday–Thursday, 2 on holidays, and on Fridays 2 and 1
- * in turn (with the weekly exam); Math runs alongside, 2 hours a day (none on
- * two-lecture Fridays). Subject finals take no day of their own (Friday, or
+ * Lectures: 1 a day Saturday–Thursday, 2 on holidays, 1 on Fridays (with 6 h
+ * of weekly revision and the weekly exam); Math runs alongside, 2 hours a day. Subject finals take no day of their own (Friday, or
  * the subject's revision days). The live plan started 1 Dec 2026: lectures
  * end 16 Mar 2027 (106 days), then the 15-day revision (exam-ready 31 Mar 2027).
  */
@@ -81,8 +95,11 @@ export const BCS_SYLLABUS: readonly SyllabusSubject[] = [
       video("lzvquKoFkik", "Lit 08: Modern English Period"),
       video("V_IBnyvm-7c", "Lit 09: Modern 2 + Post Modern Period"),
       video("sSReXI38Rao", "Lit 10: Post Modern Period (1939 – Present)"),
-      video("VPCPjHUP3FY", "Grammar 1.1: Basic & Gerund Participle (Part-1)"),
-      video("3v6N-2270EU", "Grammar 1.2: Basic & Gerund Participle (Part-2)"),
+      lecture(
+        "Grammar 1: Basic & Gerund Participle",
+        p("VPCPjHUP3FY", "Part 1 · Grammar 1.1: Basic & Gerund Participle (Part-1)"),
+        p("3v6N-2270EU", "Part 2 · Grammar 1.2: Basic & Gerund Participle (Part-2)"),
+      ),
       video("OH5l0oodQcE", "Grammar 2: Identification of Phrases & Clauses"),
       video("_OK7XGKC1NY", "Grammar 3: Determiner, Noun"),
       video("1Ngc1hzfU-g", "Grammar 4: Pronoun, Number, Gender"),
@@ -124,17 +141,26 @@ export const BCS_SYLLABUS: readonly SyllabusSubject[] = [
       video("XfgsWKFcf1Q", "সাহিত্য ১৪: বাংলা সাহিত্যের প্রশ্ন সলভ সেশন-১"),
       video("-78zCJYlRe0", "সাহিত্য ১৫: বাংলা সাহিত্যের প্রশ্ন সলভ সেশন-২"),
       video("G6TsrfTLdtg", "সাহিত্য ১৬: বাংলা সাহিত্যের প্রশ্ন সলভ সেশন-৩"),
-      video("YDxBlXnmnFk", "ব্যাকরণ ০১: শব্দের শ্রেণিবিভাগ-১"),
-      video("ZV9jUV8eLVc", "ব্যাকরণ ০২: শব্দের শ্রেণিবিভাগ-২"),
+      lecture(
+        "ব্যাকরণ ০১–০২: শব্দের শ্রেণিবিভাগ",
+        p("YDxBlXnmnFk", "Part 1 · ব্যাকরণ ০১: শব্দের শ্রেণিবিভাগ-১"),
+        p("ZV9jUV8eLVc", "Part 2 · ব্যাকরণ ০২: শব্দের শ্রেণিবিভাগ-২"),
+      ),
       video("TMaVb4DCdR8", "ব্যাকরণ ০৩: ধ্বনি ও বর্ণ"),
       video("MQmbch2wPlc", "ব্যাকরণ ০৪: ধ্বনির পরিবর্তন"),
       video("mckSn3PTz1s", "ব্যাকরণ ০৫: সন্ধি"),
       video("g0Ya4rDssdM", "ব্যাকরণ ০৬: সমার্থক শব্দ ও প্রায় সমোচ্চারিত শব্দ"),
       video("_zi31qMKiGM", "ব্যাকরণ ১৬: উপসর্গ ও অন্যান্য"),
-      video("-cO4FedbLo4", "ব্যাকরণ ০৭: প্রকৃতি প্রত্যয়-০১"),
-      video("32mxc6QrlbE", "ব্যাকরণ ০৮: প্রকৃতি প্রত্যয়-০২"),
-      video("1hScghIHL3o", "ব্যাকরণ ০৯: সমাস-১"),
-      video("rz6xynJJU2I", "ব্যাকরণ ১০: সমাস-২"),
+      lecture(
+        "ব্যাকরণ ০৭–০৮: প্রকৃতি প্রত্যয়",
+        p("-cO4FedbLo4", "Part 1 · ব্যাকরণ ০৭: প্রকৃতি প্রত্যয়-০১"),
+        p("32mxc6QrlbE", "Part 2 · ব্যাকরণ ০৮: প্রকৃতি প্রত্যয়-০২"),
+      ),
+      lecture(
+        "ব্যাকরণ ০৯–১০: সমাস",
+        p("1hScghIHL3o", "Part 1 · ব্যাকরণ ০৯: সমাস-১"),
+        p("rz6xynJJU2I", "Part 2 · ব্যাকরণ ১০: সমাস-২"),
+      ),
       video("UKadfxMtH_Y", "ব্যাকরণ ১১: পদ প্রকরণ"),
       video("wqvDBPLEzZs", "ব্যাকরণ ১২: বাক্য প্রকরণ"),
       video("ObtptlFOyQo", "ব্যাকরণ ১৩: বাংলা বানানের নিয়ম"),
@@ -147,8 +173,11 @@ export const BCS_SYLLABUS: readonly SyllabusSubject[] = [
     color: "#1d4ed8",
     resourceFile: "Math.pdf, Mental Ability.pdf",
     topics: [
-      video("mb0LivRW6VY", "গণিত ০১: বাস্তব সংখ্যা ও জটিল সংখ্যা-১"),
-      video("8VGwIt0Ckfo", "গণিত ০২: বাস্তব সংখ্যা ও জটিল সংখ্যা-২"),
+      lecture(
+        "গণিত ০১–০২: বাস্তব সংখ্যা ও জটিল সংখ্যা",
+        p("mb0LivRW6VY", "Part 1 · গণিত ০১: বাস্তব সংখ্যা ও জটিল সংখ্যা-১"),
+        p("8VGwIt0Ckfo", "Part 2 · গণিত ০২: বাস্তব সংখ্যা ও জটিল সংখ্যা-২"),
+      ),
       video("5UpwNWxVbF0", "গণিত ০৩: বীজগাণিতিক রাশি"),
       video("kJOzEWNynuk", "গণিত ১৬: উৎপাদকে বিশ্লেষণ ও দ্বিপদী বহুপদী"),
       video("mmJa7zkb46M", "গণিত ০৪: সূচক"),
@@ -159,11 +188,17 @@ export const BCS_SYLLABUS: readonly SyllabusSubject[] = [
       video("WOEBPqTbNho", "গণিত ০৮: গুণোত্তর ধারা"),
       video("VjSCNlQYzcY", "গণিত ০৯: সমীকরণ"),
       video("RZzQsF8YKb4", "গণিত ১০: অসমতা"),
-      video("zvbO8TIqQKQ", "গণিত ১১: বিন্যাস (বেসিক)"),
-      video("tWRjgw7nuZs", "গণিত ১২: বিন্যাস"),
+      lecture(
+        "গণিত ১১–১২: বিন্যাস",
+        p("zvbO8TIqQKQ", "Part 1 · গণিত ১১: বিন্যাস (বেসিক)"),
+        p("tWRjgw7nuZs", "Part 2 · গণিত ১২: বিন্যাস"),
+      ),
       video("gGIxk5j6N8E", "গণিত ১৩: সমাবেশ"),
-      video("iM-g58T_8Es", "গণিত ১৪: সম্ভাব্যতা-০১"),
-      video("tZ-swAxcwxY", "গণিত ১৫: সম্ভাব্যতা-০২"),
+      lecture(
+        "গণিত ১৪–১৫: সম্ভাব্যতা",
+        p("iM-g58T_8Es", "Part 1 · গণিত ১৪: সম্ভাব্যতা-০১"),
+        p("tZ-swAxcwxY", "Part 2 · গণিত ১৫: সম্ভাব্যতা-০২"),
+      ),
       video("IrGUiQB9kiU", "গণিত ১৭: রেখা, কোণ ও ত্রিভুজ"),
       video("_0Gtk9DeO48", "গণিত ১৯: চতুর্ভুজ ও বহুভুজ"),
       video("8Ti1H8xalGc", "গণিত ২০: পরিমিতি ঘনবস্তু + বৃত্তের বাকি অংশ"),
@@ -177,8 +212,11 @@ export const BCS_SYLLABUS: readonly SyllabusSubject[] = [
       video("aaE5q0yYQ5w", "গণিত ২৭: ঐকিক নিয়ম"),
       video("ivEOLg6XAMU", "মানসিক দক্ষতা ০১: ঘড়ি সংক্রান্ত সমস্যাবলি"),
       video("9Aj7Isj5oTQ", "মানসিক দক্ষতা ০২: বার নির্ণয়"),
-      video("SrAIFRJi9z8", "মানসিক দক্ষতা ০৩: অবস্থান নির্ণয়"),
-      video("3bUHUAgLnQs", "মানসিক দক্ষতা ০৪: যান্ত্রিক দক্ষতা"),
+      lecture(
+        "মানসিক দক্ষতা ০৩–০৪: অবস্থান নির্ণয় ও যান্ত্রিক দক্ষতা",
+        p("SrAIFRJi9z8", "Part 1 · মানসিক দক্ষতা ০৩: অবস্থান নির্ণয়"),
+        p("3bUHUAgLnQs", "Part 2 · মানসিক দক্ষতা ০৪: যান্ত্রিক দক্ষতা"),
+      ),
       video("8pIiWmn1e2A", "মানসিক দক্ষতা ০৭: ভাষাগত যৌক্তিক বিচার"),
       video("ae3YghvAuOc", "মানসিক দক্ষতা ০৫: সংখ্যাগত দক্ষতা"),
       video("8JdTq_OHu2g", "মানসিক দক্ষতা ০৬: ত্রিভুজ ও চতুর্ভুজ গণনা"),
@@ -199,8 +237,11 @@ export const BCS_SYLLABUS: readonly SyllabusSubject[] = [
       video("zZGQxzXiOOM", "০৮: এশিয়া-০৩"),
       video("hLmGul4wGrA", "০৯: আমেরিকা, আফ্রিকা ও ওশেনিয়া"),
       video("lrTh9I8vI8k", "১০: পরিবেশ"),
-      video("TVcstHy188k", "১২: আন্তর্জাতিক নিরাপত্তা-০১"),
-      video("eacuvZPNpXI", "১৩: আন্তর্জাতিক নিরাপত্তা-০২"),
+      lecture(
+        "১২–১৩: আন্তর্জাতিক নিরাপত্তা",
+        p("TVcstHy188k", "Part 1 · ১২: আন্তর্জাতিক নিরাপত্তা-০১"),
+        p("eacuvZPNpXI", "Part 2 · ১৩: আন্তর্জাতিক নিরাপত্তা-০২"),
+      ),
       video("6sPJC45-EmQ", "১১: আন্তরাষ্ট্রীয় ক্ষমতা সম্পর্ক ও কূটনীতি"),
       video("Tdm0tUsYrbg", "14: International Organization-1"),
       video("K2UzRoq4B5s", "15: International Organization-2"),
@@ -215,8 +256,11 @@ export const BCS_SYLLABUS: readonly SyllabusSubject[] = [
       video("aPRn2R0IGeI", "০১: বাঙলার প্রাচীন ইতিহাস"),
       video("USMBuA57PyM", "০২: গুরুত্বপূর্ণ স্থাপত্য, পর্যটক ও মুসলমানদের আগমন"),
       video("9IaLRm5oZYo", "০৩: মোগল আমল"),
-      video("O8EoBGOrbxk", "০৪: ইংরেজ শাসন-০১"),
-      video("IXgj2dwbDKE", "০৫: ইংরেজ শাসন-০২"),
+      lecture(
+        "০৪–০৫: ইংরেজ শাসন",
+        p("O8EoBGOrbxk", "Part 1 · ০৪: ইংরেজ শাসন-০১"),
+        p("IXgj2dwbDKE", "Part 2 · ০৫: ইংরেজ শাসন-০২"),
+      ),
       video("J6MMzthEsUM", "০৭: ১৯৪৭ থেকে ভাষা আন্দোলন"),
       video("JDyHCDoQxIk", "০৮: যুক্তফ্রন্ট থেকে সত্তরের নির্বাচন"),
       video("FL-eoPGYy8Y", "০৯: মুক্তিযুদ্ধ-০১"),
@@ -305,3 +349,20 @@ export const BCS_SYLLABUS: readonly SyllabusSubject[] = [
     ],
   },
 ];
+
+const PART_PREFIX = /^Part \d+ · /;
+
+/**
+ * Old lecture titles of merged lectures ("ব্যাকরণ ০৯: সমাস-১") → the lecture
+ * they are a part of ("ব্যাকরণ ০৯–১০: সমাস"), from the parts' "Part N · " titles.
+ * Question banks may still name the old titles.
+ */
+export const MERGED_LECTURE_OF: ReadonlyMap<string, string> = new Map(
+  BCS_SYLLABUS.flatMap((s) =>
+    s.topics.flatMap((t) =>
+      t.parts
+        .filter((p) => PART_PREFIX.test(p.title))
+        .map((p) => [p.title.replace(PART_PREFIX, ""), t.title] as const),
+    ),
+  ),
+);

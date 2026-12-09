@@ -5,10 +5,11 @@
  *
  * Days 1…learningDays: subjects one at a time (in order), new vocabulary words
  * in a 30-minute office session (no study cycles; wordsFor: 4 a day, 5 on
- * Saturday, none new on Friday), one lecture a day Saturday–Thursday, two on
- * holidays and, on Fridays, two and one in turn (lecturesFor), with the rest
- * of the study session spent on the question bank of the day's lectures.
- * Fridays also hold the weekly revision + exam, except on a holiday.
+ * Saturday, none new on Friday), one lecture a day, two on holidays
+ * (lecturesFor), with the rest of the study session spent on the question bank
+ * of the day's lectures. Fridays also hold the weekly revision (6 h) + exam,
+ * except on a holiday. Revision-only lectures (PlanTopic.revisionOnly) wait for
+ * their subject's revision days.
  * A subject's final takes no day of its own: it replaces the weekly exam on
  * the first regular Friday after its last lecture, and the next subject's
  * lectures go on meanwhile. Finals still waiting when the learning phase ends
@@ -35,41 +36,26 @@ import { FRIDAY, SATURDAY } from "@/lib/workstation/routine";
 export const DAILY_CYCLES = 0;
 /** Length of the daily vocabulary session, done at the office. */
 export const VOCAB_MINUTES = 30;
-/** Weekly revision on a two-lecture Friday. */
-export const WEEKLY_REVISION_CYCLES = 3;
-/** Weekly revision on a one-lecture Friday: the whole week's lectures. */
-export const WEEKLY_REVISION_LONG_CYCLES = 6;
+/** Weekly revision on a Friday: the whole week's lectures. */
+export const WEEKLY_REVISION_CYCLES = 6;
 export const WEEKLY_EXAM_CYCLES = 1;
 export const FINAL_REVISION_CYCLES = 2;
 export const FINAL_EXAM_CYCLES = 1;
 export const MOCK_CYCLES = 3;
 /** Lectures Saturday–Thursday, however long each lecture is. */
 export const DAILY_LECTURES = 1;
-/** The most lectures on a Friday: two on every other Friday, then the weekly exam (or a final). */
-export const FRIDAY_LECTURES = 2;
-/** Lectures on the other Fridays, which keep 6 hours for the weekly revision. */
-export const FRIDAY_LIGHT_LECTURES = 1;
+/** Lectures on a Friday: one, keeping 6 hours for the weekly revision and the exam. */
+export const FRIDAY_LECTURES = 1;
 /** Holidays (a Friday one too): two lectures and no weekly exam. */
 export const HOLIDAY_LECTURES = 2;
-
-/**
- * Fridays alternate: the plan's first Friday has one lecture, the next two, and
- * so on (counted in weeks from the start day). Two-lecture Fridays have no Math.
- */
-export function isTwoLectureFriday(day: string, startDay: string): boolean {
-  if (weekdayOf(day) !== FRIDAY) return false;
-  const days = Math.round((Date.parse(day) - Date.parse(startDay)) / 86_400_000);
-  return Math.floor(days / 7) % 2 === 1;
-}
 
 /**
  * Planned lectures for a day. Extra ones done with spare time move the plan
  * forward; missed ones push it out until caught up with extra lectures.
  */
-export function lecturesFor(weekday: number, holiday = false, twoLectureFriday = true): number {
+export function lecturesFor(weekday: number, holiday = false): number {
   if (holiday) return HOLIDAY_LECTURES;
-  if (weekday !== FRIDAY) return DAILY_LECTURES;
-  return twoLectureFriday ? FRIDAY_LECTURES : FRIDAY_LIGHT_LECTURES;
+  return weekday === FRIDAY ? FRIDAY_LECTURES : DAILY_LECTURES;
 }
 /** New vocabulary words a day, Sunday–Thursday. */
 export const WORDS_PER_DAY = 4;
@@ -105,6 +91,8 @@ export type PlanTopic = {
   done: boolean;
   /** Focus cycles already spent on this topic. */
   spentCycles: number;
+  /** Studied on the subject's revision days, not in the lecture order. */
+  revisionOnly?: boolean;
 };
 
 export type PlanSubject = {
@@ -154,6 +142,8 @@ export type ScheduleInput = {
   mockDays: readonly string[];
   /** Hours already studied on side-track lectures, by topic id. */
   sideHoursDone?: Readonly<Record<string, number>>;
+  /** Vocabulary words in all (default: WORDS_PER_VOCAB_LECTURE per vocabulary lecture). */
+  totalWords?: number;
 };
 
 export type ItemKind =
@@ -214,13 +204,21 @@ export type Schedule = {
 
 type Work = PlanItem & { learning: true };
 
+/** Whether a topic waits for its subject's revision days (it has some). */
+function inRevision(t: PlanTopic, subjectId: string, revisionSubjects: ReadonlySet<string>) {
+  return Boolean(t.revisionOnly) && revisionSubjects.has(subjectId);
+}
+
 /** The ordered queue of learning work still to do. */
-function learningQueue(subjects: readonly PlanSubject[]): Work[] {
+function learningQueue(
+  subjects: readonly PlanSubject[],
+  revisionSubjects: ReadonlySet<string>,
+): Work[] {
   const queue: Work[] = [];
   for (const s of subjects) {
     if (s.isDaily || s.sideTrack) continue;
     for (const t of s.topics) {
-      if (t.done) continue;
+      if (t.done || inRevision(t, s.id, revisionSubjects)) continue;
       queue.push({
         learning: true,
         kind: "topic",
@@ -298,12 +296,16 @@ function itemRank(item: PlanItem): number {
   return item.kind === "side" && item.atOffice ? 1 : RANK[item.kind];
 }
 
-/** The revision-plan block covering revision day `n` (1-based), if any. */
+/**
+ * The revision-plan block covering revision day `n` (1-based), if any, with
+ * the days of it left from day `n` on (n included).
+ */
 function revisionBlock(plan: ScheduleInput["revisionPlan"], n: number) {
   let end = 0;
   for (const block of plan ?? []) {
     end += block.days;
-    if (n <= end) return block.subjectIds.length > 0 ? block : undefined;
+    if (n <= end)
+      return block.subjectIds.length > 0 ? { ...block, daysLeft: end - n + 1 } : undefined;
   }
   return undefined;
 }
@@ -335,7 +337,25 @@ export function buildSchedule(input: ScheduleInput): Schedule {
 
   const daily = subjects.find((s) => s.isDaily);
   const study = subjects.filter((s) => !s.isDaily);
-  const queue = learningQueue(subjects);
+  const revisionSubjects = new Set((input.revisionPlan ?? []).flatMap((b) => b.subjectIds));
+  const queue = learningQueue(subjects, revisionSubjects);
+  // Revision-only lectures still to do, by subject, for its revision days.
+  const revisionLectures = new Map<string, Work[]>();
+  for (const s of subjects) {
+    for (const t of s.topics) {
+      if (t.done || !inRevision(t, s.id, revisionSubjects)) continue;
+      const list = revisionLectures.get(s.id) ?? [];
+      list.push({
+        learning: true,
+        kind: "topic",
+        cycles: Math.max(1, t.estCycles - t.spentCycles),
+        label: t.title,
+        subjectId: s.id,
+        topicId: t.id,
+      });
+      revisionLectures.set(s.id, list);
+    }
+  }
   const side = sideQueue(subjects, input.sideHoursDone);
   // Finals (revision + exam) waiting for their day; side-track finals wait for
   // the subject's revision days.
@@ -354,7 +374,7 @@ export function buildSchedule(input: ScheduleInput): Schedule {
   let projectedLearningEnd: string | null = null;
   let revisionTurn = 0;
   let words = input.vocabWordsDone;
-  const totalWords = (daily?.topics.length ?? 0) * WORDS_PER_VOCAB_LECTURE;
+  const totalWords = input.totalWords ?? (daily?.topics.length ?? 0) * WORDS_PER_VOCAB_LECTURE;
 
   for (let day = from; ; day = addDays(day, 1)) {
     const index = Math.round((Date.parse(day) - Date.parse(startDay)) / 86_400_000) + 1;
@@ -370,7 +390,6 @@ export function buildSchedule(input: ScheduleInput): Schedule {
     const holiday = holidays.has(day);
     // A regular Friday (not a holiday): the weekly exam, or a subject final instead.
     const regularFriday = weekday === FRIDAY && !holiday;
-    const twoLectureFriday = regularFriday && isTwoLectureFriday(day, startDay);
     const fullCapacity =
       (holiday ? input.holidayCapacityByWeekday : input.capacityByWeekday)?.[weekday] ??
       input.capacityByWeekday[weekday] ??
@@ -407,10 +426,10 @@ export function buildSchedule(input: ScheduleInput): Schedule {
     }
 
     // Side track (Math): an hour at the office on office days, the rest from
-    // the routine; double on holidays; none on a two-lecture Friday; a whole
-    // lecture a day once the other lectures are done.
+    // the routine; double on holidays; a whole lecture a day once the other
+    // lectures are done.
     const sideItems: PlanItem[] = [];
-    if (side.length > 0 && !(twoLectureFriday && queue.length > 0)) {
+    if (side.length > 0) {
       let hours =
         queue.length === 0 ? SIDE_FULL_DAY_HOURS : holiday ? SIDE_HOLIDAY_HOURS : SIDE_DAY_HOURS;
       let office = weekday !== FRIDAY && !holiday ? SIDE_OFFICE_HOURS : 0;
@@ -456,8 +475,7 @@ export function buildSchedule(input: ScheduleInput): Schedule {
     // Reservations, taken back after the lectures.
     const fridayReserve =
       phase === "learning" && regularFriday && finalsToday.length === 0 && !weeklyDone.has(day)
-        ? (twoLectureFriday ? WEEKLY_REVISION_CYCLES : WEEKLY_REVISION_LONG_CYCLES) +
-          WEEKLY_EXAM_CYCLES
+        ? WEEKLY_REVISION_CYCLES + WEEKLY_EXAM_CYCLES
         : 0;
     const finalsReserve = finalsToday.reduce((n, w) => n + w.cycles, 0);
     const block = phase === "revision" ? revisionBlock(input.revisionPlan, revisionDay) : undefined;
@@ -470,7 +488,7 @@ export function buildSchedule(input: ScheduleInput): Schedule {
 
     // Lectures: always first in line, even after the learning phase (overflow).
     // The cap counts lectures, not cycles: a lecture with little left still counts as one.
-    const lectureCap = lecturesFor(weekday, holiday, twoLectureFriday);
+    const lectureCap = lecturesFor(weekday, holiday);
     const doneLectures = isToday ? (input.lecturesDoneToday ?? 0) : 0;
     let lectureLeft = Math.max(0, lectureCap - doneLectures);
     let lecturedOn: string | undefined;
@@ -495,10 +513,8 @@ export function buildSchedule(input: ScheduleInput): Schedule {
     if (fridayReserve > 0) {
       take({
         kind: "weekly-revision",
-        cycles: twoLectureFriday ? WEEKLY_REVISION_CYCLES : WEEKLY_REVISION_LONG_CYCLES,
-        label: twoLectureFriday
-          ? "Weekly revision: this week's lectures (about 3 h)"
-          : "Weekly revision: this week's lectures (6 h)",
+        cycles: WEEKLY_REVISION_CYCLES,
+        label: "Weekly revision: this week's lectures (6 h)",
       });
       take({ kind: "weekly-exam", cycles: WEEKLY_EXAM_CYCLES, label: "Weekly exam" });
     }
@@ -523,7 +539,22 @@ export function buildSchedule(input: ScheduleInput): Schedule {
       });
     }
 
-    // Revision phase by subject: the day is split evenly between the block's subjects.
+    // Revision phase by subject: its revision-only lectures first, spread over
+    // the block's days, then the day is split evenly between the block's subjects.
+    if (block) {
+      for (const id of block.subjectIds) {
+        const list = revisionLectures.get(id) ?? [];
+        let count = Math.ceil(list.length / block.daysLeft);
+        while (count > 0 && list.length > 0 && free > 0) {
+          const head = list[0];
+          head.cycles -= take(head);
+          if (head.cycles <= 0) {
+            list.shift();
+            count -= 1;
+          }
+        }
+      }
+    }
     if (block && free > 0) {
       const ids = block.subjectIds;
       const share = Math.floor(free / ids.length);

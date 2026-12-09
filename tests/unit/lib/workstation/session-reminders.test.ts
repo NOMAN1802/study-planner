@@ -55,12 +55,10 @@ describe("session timetable", () => {
       phase: "learning" as const,
       holiday: false,
       friday: false,
-      twoLectureFriday: false,
     };
     expect(dayType(base)).toBe("office");
     expect(dayType({ ...base, holiday: true })).toBe("off");
-    expect(dayType({ ...base, friday: true })).toBe("friday-one");
-    expect(dayType({ ...base, friday: true, twoLectureFriday: true })).toBe("friday-two");
+    expect(dayType({ ...base, friday: true })).toBe("friday");
     expect(dayType({ ...base, phase: "revision" })).toBe("revision");
     expect(dayType({ ...base, phase: "revision", friday: true })).toBe("revision-off");
   });
@@ -122,8 +120,8 @@ describe("sessionMessage", () => {
 
   it("on Friday, the weekly exam or the subject final at its own time", () => {
     const friday = (items: TodayItem[]) =>
-      sessionMessage(session("friday-one", 18, 30), {
-        type: "friday-one",
+      sessionMessage(session("friday", 18, 30), {
+        type: "friday",
         items,
         dailyExamsDue: [],
       });

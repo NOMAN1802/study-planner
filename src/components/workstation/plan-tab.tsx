@@ -107,10 +107,10 @@ export function PlanTab({
         >
           <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
           <span>
-            At {DAILY_LECTURES} lecture a day ({HOLIDAY_LECTURES} on holidays, 1 or{" "}
-            {FRIDAY_LECTURES} on Fridays in turn) the remaining lectures run{" "}
-            {plural(-schedule.bufferDays, "day")} past the learning phase. Catch up with extra
-            lectures from the Today page once today&apos;s are done, or add learning days.
+            At {DAILY_LECTURES} lecture a day ({HOLIDAY_LECTURES} on holidays, {FRIDAY_LECTURES} on
+            Fridays) the remaining lectures run {plural(-schedule.bufferDays, "day")} past the
+            learning phase. Catch up with extra lectures from the Today page once today&apos;s are
+            done, or add learning days.
           </span>
         </p>
       ) : null}

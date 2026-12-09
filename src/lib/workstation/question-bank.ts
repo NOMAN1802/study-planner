@@ -8,7 +8,7 @@
  * longer file updates questions in place.
  */
 import { z } from "zod";
-import { BCS_SYLLABUS } from "@/lib/workstation/bcs-syllabus";
+import { BCS_SYLLABUS, MERGED_LECTURE_OF } from "@/lib/workstation/bcs-syllabus";
 
 const bankQuestion = z.object({
   /** Question text. */
@@ -60,16 +60,16 @@ export function expandBank(file: BankFile): { rows: QuestionRow[]; problems: str
   for (const section of file.sections) {
     if (seen.has(section.id)) problems.push(`Duplicate section id "${section.id}"`);
     seen.add(section.id);
-    if (subject && !lectures.has(section.lecture)) {
-      problems.push(
-        `Section "${section.title}": no lecture "${section.lecture}" in ${file.subject}`,
-      );
+    // A section filed under a merged lecture's old title belongs to the merged lecture.
+    const lecture = MERGED_LECTURE_OF.get(section.lecture) ?? section.lecture;
+    if (subject && !lectures.has(lecture)) {
+      problems.push(`Section "${section.title}": no lecture "${lecture}" in ${file.subject}`);
     }
     section.questions.forEach((q, i) => {
       rows.push({
         id: `${section.id}-${String(i + 1).padStart(3, "0")}`,
         subject: file.subject,
-        lecture: section.lecture,
+        lecture,
         section: section.title,
         text: q.q,
         options: q.o,

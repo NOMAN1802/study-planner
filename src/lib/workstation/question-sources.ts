@@ -2,8 +2,10 @@
  * Lectures whose questions come from other lectures. The Bangla literature
  * question-solving sessions (সাহিত্য ১৪–১৬) have no chapter in the question
  * bank, so their exams draw from all of Bangla literature (সাহিত্য ০১–১৩).
+ * A merged lecture (two videos) also draws on questions filed under its
+ * parts' old titles.
  */
-import { BCS_SYLLABUS } from "@/lib/workstation/bcs-syllabus";
+import { BCS_SYLLABUS, MERGED_LECTURE_OF } from "@/lib/workstation/bcs-syllabus";
 import type { LectureRef } from "@/lib/workstation/exam";
 
 const BANGLA = "Bangla Literature + Grammar";
@@ -19,11 +21,21 @@ function buildSources(): Map<string, readonly LectureRef[]> {
   const literature = titles
     .filter((t) => !t.includes(SOLVE_SESSION))
     .map((lecture) => ({ subject: BANGLA, lecture }));
-  return new Map(
+  const sources = new Map<string, LectureRef[]>(
     titles
       .filter((t) => t.includes(SOLVE_SESSION))
       .map((lecture) => [keyOf({ subject: BANGLA, lecture }), literature] as const),
   );
+  for (const s of BCS_SYLLABUS) {
+    for (const [old, merged] of MERGED_LECTURE_OF) {
+      if (!s.topics.some((t) => t.title === merged)) continue;
+      const key = keyOf({ subject: s.name, lecture: merged });
+      const list = sources.get(key) ?? [{ subject: s.name, lecture: merged }];
+      list.push({ subject: s.name, lecture: old });
+      sources.set(key, list);
+    }
+  }
+  return sources;
 }
 
 const SOURCES = buildSources();

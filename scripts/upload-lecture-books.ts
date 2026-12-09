@@ -15,6 +15,7 @@ import {
  *
  *   pnpm books:upload            # every book whose PDF is in Doc/study-resource
  *   pnpm books:upload english    # one book folder
+ *   pnpm books:upload --missing  # only files not yet in the bucket
  *
  * Needs SUPABASE_SERVICE_ROLE_KEY in .env. Slices are kept in Doc/lecture-books
  * (git-ignored); uploading again replaces them.
@@ -29,7 +30,9 @@ async function main() {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key)
     throw new Error("Set NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in .env");
-  const only = process.argv[2];
+  const args = process.argv.slice(2);
+  const missingOnly = args.includes("--missing");
+  const only = args.find((a) => !a.startsWith("--"));
 
   const slicer = join(OUT_DIR, ".pdf-slice");
   mkdirSync(OUT_DIR, { recursive: true });
@@ -46,6 +49,19 @@ async function main() {
     console.log(`Created private bucket ${LECTURE_BOOKS_BUCKET}`);
   }
 
+  // With --missing, skip the paths already in the bucket.
+  const existing = new Set<string>();
+  if (missingOnly) {
+    const folders = new Set(Object.values(LECTURE_BOOK_SLICES).map((s) => s.book.folder));
+    for (const folder of folders) {
+      const { data, error } = await supabase.storage
+        .from(LECTURE_BOOKS_BUCKET)
+        .list(folder, { limit: 1000 });
+      if (error) throw error;
+      for (const f of data ?? []) existing.add(`${folder}/${f.name}`);
+    }
+  }
+
   // Lectures sharing the same pages share one sliced file per path anyway.
   let uploaded = 0;
   let bytes = 0;
@@ -57,6 +73,8 @@ async function main() {
       continue;
     }
     const path = lectureBookPath(title)!;
+    if (existing.has(path)) continue;
+    existing.add(path);
     const out = join(OUT_DIR, path);
     mkdirSync(join(OUT_DIR, slice.book.folder), { recursive: true });
     execFileSync(slicer, [source, out, slice.pages, PAGE_WIDTH_PX, JPEG_QUALITY], {

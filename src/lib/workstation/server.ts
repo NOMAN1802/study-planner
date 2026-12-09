@@ -22,8 +22,10 @@ import {
 } from "@/lib/workstation/schedule";
 import type { ExamKind } from "@/schemas/workstation";
 import {
+  REVISION_ONLY_LECTURES,
   REVISION_PLAN,
   SIDE_TRACK_SUBJECTS,
+  VOCAB_TOTAL_WORDS,
   type LecturePart,
 } from "@/lib/workstation/bcs-syllabus";
 import { weeklyProgress, type WeekProgress } from "@/lib/workstation/progress";
@@ -34,6 +36,8 @@ import { EXAM_CYCLES, todayItems, type ExamDone, type TodayItem } from "@/lib/wo
 
 /** First day of the vocabulary rule: no new words on Friday, 5 on Saturday. Before it, 4 every day. */
 const WORD_RULE_FROM = "2026-12-07";
+/** Vocabulary started over on this day (word 1): earlier ticked days do not count. */
+const WORDS_FROM = "2026-12-05";
 
 export type WsTopic = {
   id: string;
@@ -188,6 +192,7 @@ export async function getWorkstationData(
       done: t.doneAt !== null,
       doneDay: t.doneAt ? studyDayKeyOf(t.doneAt, tz) : null,
       spentCycles: spent.get(t.id) ?? 0,
+      revisionOnly: REVISION_ONLY_LECTURES.has(t.title),
       book: LECTURE_BOOK_SLICES[t.title]?.chapters ?? null,
       questions: questionCount(
         { subject: s.name, lecture: t.title },
@@ -241,7 +246,7 @@ export async function getWorkstationData(
     if (dailyTaskIds.has(s.taskId)) vocabDays.add(studyDayKeyOf(s.startedAt, tz));
   }
   for (const c of plan.checks) if (c.key.startsWith("daily:")) vocabDays.add(c.day);
-  const wordDays = [...vocabDays].filter((d) => d >= plan.startDay);
+  const wordDays = [...vocabDays].filter((d) => d >= plan.startDay && d >= WORDS_FROM);
   /** New words learned on these days: 4 a day before the Friday/Saturday rule, then wordsFor. */
   const wordsOn = (days: readonly string[]) =>
     days.reduce((n, d) => n + (d < WORD_RULE_FROM ? WORDS_PER_DAY : wordsFor(weekdayOf(d))), 0);
@@ -274,6 +279,7 @@ export async function getWorkstationData(
     capacityByWeekday: studyCyclesByWeekday(slots),
     holidayCapacityByWeekday: studyCyclesByWeekday(slots, true),
     holidays: plan.holidays,
+    totalWords: VOCAB_TOTAL_WORDS,
     revisionPlan: REVISION_PLAN.map((block) => ({
       days: block.days,
       subjectIds: block.subjects.flatMap((name) => {

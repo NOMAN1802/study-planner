@@ -23,7 +23,7 @@ import {
   studyCyclesByWeekday,
   weekCycles,
 } from "@/lib/workstation/routine";
-import { isTwoLectureFriday, type PlanItem } from "@/lib/workstation/schedule";
+import type { PlanItem } from "@/lib/workstation/schedule";
 import { clock, dayType, daySessions, itemTimes } from "@/lib/workstation/session-reminders";
 import { aheadSteps, todayProgress, type AheadStep, type TodayItem } from "@/lib/workstation/today";
 import type { WorkstationData } from "@/lib/workstation/server";
@@ -56,7 +56,7 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
   const totalDays = plan.learningDays + plan.revisionDays;
 
   // The day's timetable (the printed routine for an office day, an off day, a
-  // Friday with one or two lectures, a revision day): when each item is studied.
+  // Friday, a revision day): when each item is studied.
   const type = dayType({
     phase:
       schedule.days.find((d) => d.day === now.dayKey)?.phase === "revision"
@@ -64,7 +64,6 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
         : "learning",
     holiday: data.isHoliday,
     friday: now.weekday === FRIDAY,
-    twoLectureFriday: isTwoLectureFriday(now.dayKey, plan.startDay),
   });
   const times = itemTimes(type, items);
   const dailyExamsDue = (exam?.topics ?? []).filter((t) => t.dailyDue).map((t) => t.lecture);
