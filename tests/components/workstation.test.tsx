@@ -31,14 +31,15 @@ describe("RoutineTab", () => {
     ]);
     expect(within(days[0]).getByText("7 cycles")).toBeInTheDocument();
     expect(within(days[6]).getByText("15 cycles")).toBeInTheDocument();
-    // The office slot: its label and its type.
-    expect(within(days[0]).getAllByText("Office")).toHaveLength(2);
+    // The office slots: the lecture video is watched at the office.
+    expect(within(days[0]).getByText("Lecture video (at the office, 1.25×)")).toBeInTheDocument();
+    expect(within(days[0]).getAllByText("Office").length).toBeGreaterThanOrEqual(1);
   });
 
   it("warns when the week no longer adds up to 57", () => {
     render(
       <RoutineTab
-        slots={slots.filter((s) => !(s.weekday === 5 && s.label === "Afternoon study"))}
+        slots={slots.filter((s) => !(s.weekday === 5 && s.label === "Weekly revision"))}
       />,
     );
     expect(screen.getByTestId("ws-routine-total")).toHaveTextContent("53");

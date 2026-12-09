@@ -45,34 +45,66 @@ export const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] a
 const hm = (h: number, m = 0) => h * 60 + m;
 
 const OFFICE_DAY: Omit<Slot, "weekday">[] = [
-  { startMin: hm(5), endMin: hm(5, 30), kind: "PERSONAL", label: "Bath & prep" },
-  { startMin: hm(5, 30), endMin: hm(8, 30), kind: "STUDY", label: "Lecture book" },
-  { startMin: hm(8, 30), endMin: hm(9), kind: "PERSONAL", label: "Commute" },
-  { startMin: hm(9), endMin: hm(18), kind: "OFFICE", label: "Office" },
+  { startMin: hm(5), endMin: hm(5, 20), kind: "PERSONAL", label: "Wake up & prep" },
+  {
+    startMin: hm(5, 20),
+    endMin: hm(8, 20),
+    kind: "STUDY",
+    label: "Question bank (yesterday's lecture)",
+  },
+  { startMin: hm(8, 20), endMin: hm(9), kind: "PERSONAL", label: "Commute" },
+  { startMin: hm(9), endMin: hm(9, 30), kind: "OFFICE", label: "Vocabulary (at the office)" },
+  { startMin: hm(9, 30), endMin: hm(10, 30), kind: "OFFICE", label: "Math video (at the office)" },
+  { startMin: hm(10, 30), endMin: hm(16, 30), kind: "OFFICE", label: "Office work" },
+  {
+    startMin: hm(16, 30),
+    endMin: hm(17, 45),
+    kind: "OFFICE",
+    label: "Lecture video (at the office, 1.25×)",
+  },
+  { startMin: hm(17, 45), endMin: hm(18), kind: "OFFICE", label: "Office work" },
   { startMin: hm(18), endMin: hm(18, 50), kind: "PERSONAL", label: "Commute & rest" },
-  { startMin: hm(18, 50), endMin: hm(21, 50), kind: "STUDY", label: "Question bank" },
-  { startMin: hm(21, 50), endMin: hm(22, 50), kind: "STUDY", label: "Math" },
+  { startMin: hm(18, 50), endMin: hm(21, 50), kind: "STUDY", label: "Lecture book" },
+  { startMin: hm(21, 50), endMin: hm(22, 50), kind: "STUDY", label: "Math book & practice" },
   { startMin: hm(22, 50), endMin: hm(23), kind: "PERSONAL", label: "Get ready for bed" },
 ];
 
+/** Friday (holidays follow it for their study time; the Today page shows the off-day timetable). */
 const HOLIDAY: Omit<Slot, "weekday">[] = [
-  { startMin: hm(5), endMin: hm(5, 30), kind: "PERSONAL", label: "Bath & prep" },
-  { startMin: hm(5, 30), endMin: hm(8, 30), kind: "STUDY", label: "Lecture book" },
-  { startMin: hm(8, 30), endMin: hm(12, 30), kind: "STUDY", label: "Morning study" },
-  { startMin: hm(12, 30), endMin: hm(14), kind: "PERSONAL", label: "Jumu'ah & lunch" },
-  { startMin: hm(14), endMin: hm(18), kind: "STUDY", label: "Afternoon study" },
-  { startMin: hm(18), endMin: hm(18, 50), kind: "PERSONAL", label: "Rest" },
-  { startMin: hm(18, 50), endMin: hm(21, 50), kind: "STUDY", label: "Question bank" },
-  { startMin: hm(21, 50), endMin: hm(22, 50), kind: "STUDY", label: "Math" },
-  { startMin: hm(22, 50), endMin: hm(23), kind: "PERSONAL", label: "Get ready for bed" },
+  { startMin: hm(5), endMin: hm(5, 20), kind: "PERSONAL", label: "Wake up & prep" },
+  {
+    startMin: hm(5, 20),
+    endMin: hm(8, 20),
+    kind: "STUDY",
+    label: "Question bank (yesterday's lecture)",
+  },
+  { startMin: hm(8, 20), endMin: hm(9), kind: "PERSONAL", label: "Breakfast" },
+  { startMin: hm(9), endMin: hm(9, 30), kind: "STUDY", label: "Vocabulary revision" },
+  {
+    startMin: hm(9, 30),
+    endMin: hm(13),
+    kind: "STUDY",
+    label: "Math video, lecture video, weekly revision",
+  },
+  { startMin: hm(13), endMin: hm(14), kind: "PERSONAL", label: "Jumu'ah & lunch" },
+  { startMin: hm(14), endMin: hm(18), kind: "STUDY", label: "Weekly revision" },
+  {
+    startMin: hm(18),
+    endMin: hm(19),
+    kind: "STUDY",
+    label: "Weekly revision, weekly exam (6:30–7:00)",
+  },
+  { startMin: hm(19), endMin: hm(22), kind: "STUDY", label: "Lecture book" },
+  { startMin: hm(22), endMin: hm(23), kind: "STUDY", label: "Math practice" },
 ];
 
 /**
  * Office 09:00–18:00 Saturday–Thursday, Friday off. Sleep 23:00–05:00 every
- * night (6 hours), after 10 minutes getting ready for bed. An office study
- * day: question bank 3 + Math 1 in the evening, then the next morning's
- * lecture book 3 = 7 cycles; Friday (and holidays): 4 + 4 + 3 + 1 + 3 = 15 —
- * 57 a week.
+ * night (6 hours). The order of work for a lecture: video at the office →
+ * lecture book that evening → question bank the next morning → daily exam.
+ * An office study day: lecture book 3 + Math 1 in the evening, then the next
+ * morning's question bank 3 = 7 cycles (vocabulary and the videos are done at
+ * the office); Friday (and holidays): 3 + 4 + 1 + 3 + 1 + 3 = 15 — 57 a week.
  */
 export function defaultRoutine(): Slot[] {
   return WEEK_ORDER.flatMap((weekday) =>
