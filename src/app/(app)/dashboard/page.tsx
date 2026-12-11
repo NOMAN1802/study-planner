@@ -13,6 +13,7 @@ import { getDashboardData } from "@/lib/dashboard-server";
 import { getHabitWeek } from "@/lib/daily-habits-server";
 import { formatMoney } from "@/lib/money";
 import { getMoneySummary } from "@/lib/money-server";
+import { getOfficeSummary } from "@/lib/office-server";
 import { getExamStats } from "@/lib/workstation/exam-server";
 import { getStudySummary } from "@/lib/workstation/server";
 import { ExamResults } from "@/components/dashboard/exam-results";
@@ -30,12 +31,13 @@ const GLANCE_COLS: Record<number, string> = {
 export default async function DashboardPage() {
   const user = await requireUser();
   const now = new Date();
-  const [data, study, exams, habitWeek, money] = await Promise.all([
+  const [data, study, exams, habitWeek, money, office] = await Promise.all([
     getDashboardData(user, now),
     getStudySummary(user, now),
     getExamStats(user),
     getHabitWeek(user),
     getMoneySummary(user),
+    getOfficeSummary(user, now),
   ]);
 
   const moneyPanel = money ? (
@@ -83,6 +85,46 @@ export default async function DashboardPage() {
     </Panel>
   ) : null;
 
+  const officePanel = office ? (
+    <Panel
+      id="office"
+      index={2}
+      title="Office"
+      aside={
+        <Link href="/office" className="font-medium text-accent hover:underline">
+          Open Office
+        </Link>
+      }
+      className="lg:col-span-5 2xl:col-span-12"
+    >
+      <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-3 lg:grid-cols-6">
+        {[
+          { id: "today", label: "Due today", value: String(office.dueToday) },
+          {
+            id: "overdue",
+            label: "Overdue",
+            value: String(office.overdue),
+            bad: office.overdue > 0,
+          },
+          { id: "waiting", label: "Waiting on client", value: String(office.waiting) },
+          { id: "meetings", label: "Meetings today", value: String(office.meetingsToday) },
+          { id: "quotes", label: "Quotations awaiting answer", value: String(office.quotesOpen) },
+          { id: "collect", label: "To collect", value: formatMoney(office.toCollect) },
+        ].map((row) => (
+          <div key={row.id} className="flex flex-col gap-1">
+            <dt className="text-xs text-fg-muted">{row.label}</dt>
+            <dd
+              className={`font-mono text-lg font-medium tabular-nums ${row.bad ? "text-danger" : ""}`}
+              data-testid={`office-${row.id}`}
+            >
+              {row.value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </Panel>
+  ) : null;
+
   if (data.empty) {
     return (
       <div className="enter mx-auto flex w-full max-w-page flex-col gap-6">
@@ -98,6 +140,7 @@ export default async function DashboardPage() {
             </Link>
           }
         />
+        {officePanel}
         {moneyPanel}
       </div>
     );
@@ -245,6 +288,7 @@ export default async function DashboardPage() {
         </Panel>
       ) : null}
 
+      {officePanel}
       {moneyPanel}
 
       {exams ? (

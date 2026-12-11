@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Briefcase,
   CalendarDays,
   ChevronDown,
   GraduationCap,
@@ -21,6 +22,7 @@ const icons: Record<NavItem["icon"], typeof LayoutDashboard> = {
   workstation: GraduationCap,
   habits: Repeat,
   money: Wallet,
+  office: Briefcase,
   tasks: ListChecks,
   planner: CalendarDays,
   settings: Settings,

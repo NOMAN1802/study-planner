@@ -25,7 +25,7 @@ function revalidateTasks() {
 
 /** Office tasks live in Study Station; everything else in Tasks. */
 function listPathFor(category: string) {
-  return category === "OFFICE" ? "/work-station/office" : "/tasks";
+  return category === "OFFICE" ? "/office/tasks" : "/tasks";
 }
 
 async function ownedTask(userId: string, taskId: string) {

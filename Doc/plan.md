@@ -315,6 +315,52 @@ Done alongside (same release):
 
 ---
 
+## Phase 15 — Office: team work tracker (manager view)
+
+A private tracker for the office the user manages: every piece of team work (quotation submissions, challans, invoices, client meetings and their next steps), who on the team is responsible, and when it is due. Only the user signs in; team members are names in a list, not accounts (team sharing stays out of scope). Office gets its own item in the sidebar, next to Study Station; the Office page under Study Station moves there. Money amounts are Taka with poisha, using the Finance formatting. Dates are local days (Asia/Dhaka).
+
+**Sidebar: Office**
+
+| Page | Route | What it shows |
+|---|---|---|
+| Overview | `/office` | Today: tasks due today and overdue; this week's meetings; quotations waiting for an answer; unpaid and overdue invoices (count and ৳); challans not delivered; open work per team member |
+| Tasks | `/office/tasks` | Every office task: type, client, responsible member, due day, status, priority. Filter by member, type, client, status and due (overdue / today / this week); group by member or by client |
+| Clients | `/office/clients` | Client list (company, contact person, phone, email, address, status: prospect / active / inactive). A client's page is its history: quotations, challans, invoices, meetings, open tasks, invoice balance |
+| Meetings | `/office/meetings` | Client meetings: date and time, client, place, attendees from the team, agenda, **output** (what was discussed and decided), and **next steps**, each with a responsible member and a due day. Next steps are office tasks, so they show in Tasks and on Overview |
+| Documents | `/office/documents` | Quotations, challans and invoices, one list with a type filter (details below) |
+| Team | `/office/team` | Team members (name, role, phone, active). A member's page: open and overdue tasks, documents and next steps they own, done this month |
+| Report | `/office/report` | Week / month / custom: tasks done and overdue per member, on-time rate; quotations submitted, accepted, rejected (count, ৳, win rate); invoiced, received, outstanding; meetings held and next steps still open |
+
+**Documents**
+
+| Type | Fields | Status |
+|---|---|---|
+| Quotation | number, client, day submitted, valid until, amount, responsible member, note | Draft → Submitted → Accepted / Rejected / Expired (expired is worked out from "valid until") |
+| Challan | number, client, day, items/quantity note, linked quotation or invoice, responsible member | Pending → Delivered (day delivered) |
+| Invoice | number, client, issue day, due day, amount, payments received (day and amount, part payments allowed), linked quotation / challan, responsible member | Unpaid → Partly paid → Paid; overdue when past the due day and not fully paid |
+
+A document can get follow-up tasks ("Submit quotation to X", "Collect payment"); creating a quotation, challan or invoice can create its task for the responsible member.
+
+**Rules**
+- Statuses that depend on dates (overdue task, expired quotation, overdue invoice) and every balance or total are calculated, never stored, as in Finance.
+- Task status: To do · In progress · Waiting on client · Done. Done records the day; reopening clears it.
+- An inactive team member or client keeps their history; they leave the pickers.
+- Office tasks stay in Tasks (Office tag) and the Planner, so they can still be time-blocked.
+
+- [x] Data (migration `office`, additive): `TeamMember` (name, role, phone, email, active, order), `Client` (company, contact name, phone, email, address, status, note), `Meeting` (client, title, starts at, place, agenda, output, attendees = team members), `OfficeDocument` (kind QUOTATION / CHALLAN / INVOICE, number unique per kind, client, day, valid-until / due day, amount in poisha, status, linked document, responsible member, note), `InvoicePayment` (invoice, day, amount); `Task` gets optional `assigneeId`, `clientId`, `meetingId`, `documentId`, an office `kind` (quotation, challan, invoice, meeting follow-up, other) and a `waiting` flag ("Waiting on client" is in progress + waiting, so Tasks and the Planner need no new status)
+- [x] Pure, unit-tested logic: due buckets (overdue / today / this week), quotation state with expiry, invoice paid / balance / overdue, per-member and per-client counts, report totals and rates, document number suggestions (next number per kind)
+- [x] Sidebar item Office with the seven pages; `/work-station/office` redirects to `/office/tasks` and leaves the Study Station menu
+- [x] Forms (server actions + zod, ownership checked): quick add task from any page; meeting form with output and a repeatable "next step" row (what, who, by when) that creates the tasks; document forms with client and member pickers (not inline yet: the document form asks to add a client first)
+- [x] Dashboard card: office tasks due today and overdue, invoices outstanding (৳)
+- [ ] Optional push (Phase 14 sender): a 9:00 office digest on office days with today's and overdue tasks; off by default, switch in Settings
+- [ ] Tests: unit (all the logic) ✅, component (meeting form with next steps, document forms, filters), e2e (add member and client → quotation submitted → accepted → challan delivered → invoice part-paid then paid → meeting with two next steps → tasks per member → overview and report numbers; phone and desktop; axe in light and dark)
+
+**Gate:** all checks green on a production build, then deploy.
+
+**Decided (user, 11 Dec):** team members are names only, with no logins: the user, as manager, records everything. **Defaults:** amounts and payments are tracked on quotations and invoices; no file attachments in v1 (a link field can hold a Drive/PDF link); the office digest push is off by default.
+
+---
+
 ## Out of scope for v1
 
 Social features, team sharing, native mobile app, AI suggestions, calendar sync.

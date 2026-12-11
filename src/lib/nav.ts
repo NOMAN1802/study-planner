@@ -1,9 +1,18 @@
 export type NavChild = { href: string; label: string };
 
 export type NavItem = {
-  href: "/dashboard" | "/work-station" | "/habits" | "/money" | "/tasks" | "/planner" | "/settings";
+  href:
+    | "/dashboard"
+    | "/work-station"
+    | "/habits"
+    | "/money"
+    | "/office"
+    | "/tasks"
+    | "/planner"
+    | "/settings";
   label: string;
-  icon: "dashboard" | "workstation" | "habits" | "money" | "tasks" | "planner" | "settings";
+  icon:
+    "dashboard" | "workstation" | "habits" | "money" | "office" | "tasks" | "planner" | "settings";
   /** Sub-pages, shown as a dropdown under the item. */
   children?: readonly NavChild[];
 };
@@ -16,7 +25,6 @@ export const STATION_PAGES = [
   { href: "/work-station/plan", label: "Plan" },
   { href: "/work-station/exams", label: "Exams" },
   { href: "/work-station/archived", label: "Archived" },
-  { href: "/work-station/office", label: "Office" },
 ] as const satisfies readonly NavChild[];
 
 /** Habits' pages: the list, the daily checklist, the month grid and the report. */
@@ -37,9 +45,21 @@ export const MONEY_PAGES = [
   { href: "/money/settings", label: "Accounts & budgets" },
 ] as const satisfies readonly NavChild[];
 
+/** Office: the team's work, clients, meetings and documents. */
+export const OFFICE_PAGES = [
+  { href: "/office", label: "Overview" },
+  { href: "/office/tasks", label: "Tasks" },
+  { href: "/office/clients", label: "Clients" },
+  { href: "/office/meetings", label: "Meetings" },
+  { href: "/office/documents", label: "Documents" },
+  { href: "/office/team", label: "Team" },
+  { href: "/office/report", label: "Report" },
+] as const satisfies readonly NavChild[];
+
 export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: "dashboard" },
   { href: "/work-station", label: "Study Station", icon: "workstation", children: STATION_PAGES },
+  { href: "/office", label: "Office", icon: "office", children: OFFICE_PAGES },
   { href: "/habits", label: "Habits", icon: "habits", children: HABIT_PAGES },
   { href: "/money", label: "Finance", icon: "money", children: MONEY_PAGES },
   { href: "/tasks", label: "Tasks", icon: "tasks" },

@@ -150,14 +150,15 @@ test.describe("work-station", () => {
     ).toContainText("Wed 16 Dec");
     await expect(page.getByTestId("ws-lectures-done")).toHaveText("1/164");
 
-    // Office: a task created here comes back here, and shows in Tasks with an Office tag.
-    await page.getByRole("link", { name: "Office", exact: true }).click();
-    await page.getByRole("link", { name: "New office task" }).click();
-    await expect(page.getByRole("heading", { name: "New office task" })).toBeVisible();
-    await page.getByLabel("Title").fill("Prepare budget sheet");
-    await page.getByRole("button", { name: "Create task" }).click();
-    await expect(page).toHaveURL(/\/work-station\/office$/, { timeout: 30_000 });
-    await expect(taskRow(page, "Prepare budget sheet")).toBeVisible();
+    // Office: the old Study Station tab now leads to Office tasks; a task added there shows in Tasks.
+    await page.goto("/work-station/office");
+    await expect(page).toHaveURL(/\/office\/tasks$/, { timeout: 30_000 });
+    const add = page.getByRole("form", { name: "Add office task" });
+    await add.getByLabel("Task").fill("Prepare budget sheet");
+    await add.getByRole("button", { name: "Add task" }).click();
+    await expect(
+      page.getByTestId("office-task").filter({ hasText: "Prepare budget sheet" }),
+    ).toBeVisible({ timeout: 30_000 });
     await page.goto("/tasks");
     await expect(taskRow(page, "Prepare budget sheet")).toContainText("Office");
     // Subject timers are not listed as tasks.
