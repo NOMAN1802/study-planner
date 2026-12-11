@@ -294,7 +294,7 @@ export function PlanTab({
             id="plan-settings-title"
             className="font-display text-base font-medium tracking-tight"
           >
-            Plan length and holidays
+            Plan length, holidays and rest days
           </h2>
         </header>
         <div className="flex flex-wrap items-end justify-between gap-4 px-4 pb-4 sm:px-5 sm:pb-5">
@@ -303,6 +303,7 @@ export function PlanTab({
             learningDays={plan.learningDays}
             revisionDays={plan.revisionDays}
             holidays={plan.holidays}
+            restDays={plan.restDays}
           />
           <ResetPlan />
         </div>

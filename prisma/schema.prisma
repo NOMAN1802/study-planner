@@ -261,6 +261,8 @@ model StudyPlan {
   rebasedOn    String?
   /// Extra off days (`YYYY-MM-DD`), e.g. government holidays: studied like a Friday.
   holidays     String[] @default([])
+  /// Days with no study at all (`YYYY-MM-DD`): the plan moves on a day.
+  restDays     String[] @default([])
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 

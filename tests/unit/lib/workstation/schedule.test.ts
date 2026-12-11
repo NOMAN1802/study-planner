@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { addDays } from "@/lib/planner";
 import {
   BCS_SYLLABUS,
   REVISION_ONLY_LECTURES,
@@ -504,6 +505,22 @@ describe("holidays", () => {
     expect(finalsOn(s, "2026-11-27")).toEqual([]);
     expect(topicsOn(s, "2026-11-27")).toHaveLength(2);
     expect(finalsOn(s, "2026-12-04")).toEqual(["eng"]);
+  });
+});
+
+describe("rest days", () => {
+  it("plans nothing on a rest day, not even vocabulary or the weekly exam, and moves the work on a day", () => {
+    const base = input({ subjects: [subject("eng", 20)], learningDays: 30 });
+    const without = buildSchedule(base);
+    const s = buildSchedule({ ...base, restDays: ["2026-11-27"] }); // a Friday
+    const rest = s.days.find((d) => d.day === "2026-11-27")!;
+    expect(rest.items).toEqual([]);
+    expect(rest.capacity).toBe(0);
+    // That Friday's lecture is on Saturday instead, and each one after it a day later.
+    expect(topicsOn(s, "2026-11-28")).toEqual(topicsOn(without, "2026-11-27"));
+    expect(topicFinishDays(s.days).get("eng-20")).toBe(
+      addDays(topicFinishDays(without.days).get("eng-20")!, 1),
+    );
   });
 });
 

@@ -116,7 +116,8 @@ export async function runReminders(at = new Date()): Promise<RunResult> {
         skipDuplicates: true,
       })
       .then((r) => r.count > 0);
-    if (!claimed || !message) continue;
+    // Nothing on a rest day (still claimed, so it is not sent later in the day).
+    if (!claimed || !message || data.isRestDay) continue;
     await pushToUser(p.id, { ...message, tag: `${kind}-${now.dayKey}` });
     result.sent.push({ userId: p.id, kind });
   }
@@ -133,7 +134,7 @@ async function sendSessionReminders(user: CurrentUser, at: Date) {
   const now = localNow(start, user.timezone);
   if (!nearSession(now.minute)) return [];
   const data = await getWorkstationData(user, start);
-  if (!data) return [];
+  if (!data || data.isRestDay) return [];
   const ctx = reminderContext(data);
   if (ctx.phase !== "learning" && ctx.phase !== "revision") return [];
   const type = dayType({

@@ -85,9 +85,12 @@ export type WorkstationData = {
     learningDays: number;
     revisionDays: number;
     holidays: string[];
+    restDays: string[];
   };
   /** The current study day is a holiday (studied like a Friday). */
   isHoliday: boolean;
+  /** The current study day is a rest day: no study. */
+  isRestDay: boolean;
   subjects: WsSubject[];
   slots: WsSlot[];
   exams: WsExam[];
@@ -279,6 +282,7 @@ export async function getWorkstationData(
     capacityByWeekday: studyCyclesByWeekday(slots),
     holidayCapacityByWeekday: studyCyclesByWeekday(slots, true),
     holidays: plan.holidays,
+    restDays: plan.restDays,
     totalWords: VOCAB_TOTAL_WORDS,
     revisionPlan: REVISION_PLAN.map((block) => ({
       days: block.days,
@@ -410,8 +414,10 @@ export async function getWorkstationData(
       learningDays: plan.learningDays,
       revisionDays: plan.revisionDays,
       holidays: plan.holidays,
+      restDays: plan.restDays,
     },
     isHoliday: plan.holidays.includes(today),
+    isRestDay: plan.restDays.includes(today),
     subjects,
     slots,
     exams,
@@ -467,11 +473,12 @@ export async function getStudyCyclesByDay(
   user: Pick<CurrentUser, "id" | "timezone">,
   fromDay: string,
   toDay: string,
-): Promise<{ byDay: Record<string, number>; holidays: string[] } | null> {
+): Promise<{ byDay: Record<string, number>; holidays: string[]; restDays: string[] } | null> {
   const plan = await prisma.studyPlan.findUnique({
     where: { userId: user.id },
     select: {
       holidays: true,
+      restDays: true,
       subjects: {
         select: {
           taskId: true,
@@ -522,7 +529,7 @@ export async function getStudyCyclesByDay(
     exams: plan.exams.filter((e) => !(e.startedAt !== null && e.submittedAt === null)),
   });
   const byDay = Object.fromEntries(Object.entries(all).filter(([d]) => d >= fromDay && d <= toDay));
-  return { byDay, holidays: plan.holidays };
+  return { byDay, holidays: plan.holidays, restDays: plan.restDays };
 }
 
 /** Today's and this week's study cycles, for the dashboard card. */
@@ -544,7 +551,7 @@ export async function getStudySummary(user: CurrentUser, at = new Date()) {
     .reduce((n, [, c]) => n + c, 0);
   return {
     today: byDay[now.dayKey] ?? 0,
-    todayTarget: todayCapacity[now.weekday],
+    todayTarget: study.restDays.includes(now.dayKey) ? 0 : todayCapacity[now.weekday],
     week,
     weekTarget: capacity.reduce((a, b) => a + b, 0),
   };

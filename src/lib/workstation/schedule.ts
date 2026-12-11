@@ -116,6 +116,8 @@ export type ScheduleInput = {
   holidays?: readonly string[];
   /** Study cycles on a holiday falling on each weekday (defaults to capacityByWeekday). */
   holidayCapacityByWeekday?: readonly number[];
+  /** Days with no study at all (`YYYY-MM-DD`): nothing is planned and the work moves on a day. */
+  restDays?: readonly string[];
   /** In study order; the daily subject (vocabulary) may appear anywhere. */
   subjects: readonly PlanSubject[];
   today: string;
@@ -333,6 +335,7 @@ export function buildSchedule(input: ScheduleInput): Schedule {
   const from = today > startDay ? today : startDay;
   const weeklyDone = new Set(input.weeklyExamDays);
   const holidays = new Set(input.holidays ?? []);
+  const restDays = new Set(input.restDays ?? []);
   const mockDone = new Set(input.mockDays);
 
   const daily = subjects.find((s) => s.isDaily);
@@ -385,6 +388,12 @@ export function buildSchedule(input: ScheduleInput): Schedule {
         index > learningDays + revisionDays + MAX_OVERFLOW_DAYS)
     )
       break;
+
+    // A rest day: no study, not even vocabulary or the weekly exam.
+    if (restDays.has(day)) {
+      days.push({ day, phase, index, capacity: 0, items: [] });
+      continue;
+    }
 
     const weekday = weekdayOf(day);
     const holiday = holidays.has(day);

@@ -131,14 +131,14 @@ export async function setupPlan(_prev: SetupState, formData: FormData): Promise<
   redirect("/work-station");
 }
 
-/** Changes the first study day, learning/revision split and holidays; progress is kept. */
+/** Changes the first study day, learning/revision split, holidays and rest days; progress is kept. */
 export async function updatePlanLength(
   _prev: PlanLengthState,
   formData: FormData,
 ): Promise<PlanLengthState> {
   const user = await requireUser();
   const parsed = planLengthSchema.safeParse(
-    formValues(formData, ["startDay", "learningDays", "revisionDays", "holidays"]),
+    formValues(formData, ["startDay", "learningDays", "revisionDays", "holidays", "restDays"]),
   );
   if (!parsed.success) return { fieldErrors: firstErrors<PlanLengthField>(parsed.error) };
   const { count } = await prisma.studyPlan.updateMany({

@@ -49,7 +49,8 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
   const offerExtra = started && waiting.length === 0;
 
   const capacity = studyCyclesByWeekday(slots, data.isHoliday);
-  const todayTarget = capacity[now.weekday];
+  const rest = started && data.isRestDay;
+  const todayTarget = rest ? 0 : capacity[now.weekday];
   const weekDone = data.week.reduce((n, d) => n + (data.cyclesByDay[d] ?? 0), 0);
   const weekTarget = weekCycles(slots);
   const dayNumber = daysBetween(plan.startDay, now.dayKey) + 1;
@@ -67,9 +68,11 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
   });
   const times = itemTimes(type, items);
   const dailyExamsDue = (exam?.topics ?? []).filter((t) => t.dailyDue).map((t) => t.lecture);
-  const sessions = daySessions(type, items).filter(
-    (x) => x.items.length > 0 || (x.kind === "exams" && dailyExamsDue.length > 0),
-  );
+  const sessions = rest
+    ? []
+    : daySessions(type, items).filter(
+        (x) => x.items.length > 0 || (x.kind === "exams" && dailyExamsDue.length > 0),
+      );
   const inDay = (min: number) => (min < DAY_START_MIN ? min + 24 * 60 : min);
 
   return (
@@ -120,9 +123,11 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
             <h2 id="up-next-title" className="font-display text-base font-medium tracking-tight">
               {!started
                 ? `First day · ${formatDay(plan.startDay)}`
-                : progress.complete
-                  ? "Study session complete"
-                  : "Today's study"}
+                : rest
+                  ? "Rest day"
+                  : progress.complete
+                    ? "Study session complete"
+                    : "Today's study"}
             </h2>
             {currentSubject ? (
               <span className="inline-flex items-center gap-2 text-xs text-fg-muted">
@@ -135,7 +140,7 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
               </span>
             ) : null}
           </header>
-          {started && progress.complete ? (
+          {started && progress.complete && !rest ? (
             <div
               className="flex items-start gap-3 border-t border-border px-4 py-4 sm:px-5"
               role="status"
@@ -155,9 +160,11 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
           ) : null}
           {items.length === 0 ? (
             <p className="p-4 text-sm text-fg-muted">
-              {todayTarget === 0
-                ? "No study slots in today's routine"
-                : "Nothing planned for today. Rest well."}
+              {rest
+                ? "No study today: a rest day. The plan carries on tomorrow."
+                : todayTarget === 0
+                  ? "No study slots in today's routine"
+                  : "Nothing planned for today. Rest well."}
             </p>
           ) : (
             <ul className="divide-y divide-border" aria-label="Today's study items">
@@ -268,7 +275,7 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
             <h2 id="timeline-title" className="font-display text-base font-medium tracking-tight">
               Routine ·{" "}
               {formatDay(now.dayKey, { weekday: "long", day: undefined, month: undefined })}
-              {data.isHoliday ? " · Holiday" : ""}
+              {rest ? " · Rest day" : data.isHoliday ? " · Holiday" : ""}
             </h2>
             <span className="sr-only">
               Study days run from {formatMinute(DAY_START_MIN)} to {formatMinute(DAY_START_MIN)} the

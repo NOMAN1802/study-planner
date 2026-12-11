@@ -23,6 +23,7 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:questions": "tsx prisma/import-questions.ts",
     "books:upload": "tsx scripts/upload-lecture-books.ts",
+    "plan:pdf": "tsx scripts/print-plan.ts",
     "postinstall": "prisma generate"
   },
   "dependencies": {
