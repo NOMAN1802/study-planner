@@ -5,6 +5,7 @@ import { useEffect, useState, useSyncExternalStore, useTransition } from "react"
 import {
   removePushSubscription,
   savePushSubscription,
+  saveOfficeDigest,
   saveReminderTimes,
   sendTestNotification,
 } from "@/actions/notifications";
@@ -21,6 +22,8 @@ type Props = {
   morning: string;
   evening: string;
   on: boolean;
+  officeTime: string;
+  officeOn: boolean;
 };
 
 type Support = "checking" | "supported" | "unsupported";
@@ -69,7 +72,15 @@ function deviceLabel(): string {
  * Settings → Phone notifications: turn study reminders on for this phone,
  * send a test, set the two daily times, and see the phones that get them.
  */
-export function PhoneNotifications({ publicKey, devices, morning, evening, on }: Props) {
+export function PhoneNotifications({
+  publicKey,
+  devices,
+  morning,
+  evening,
+  on,
+  officeTime,
+  officeOn,
+}: Props) {
   const detected = useSyncExternalStore(noSubscribe, browserSupport, () => "checking" as const);
   const initialPermission = useSyncExternalStore(
     noSubscribe,
@@ -162,6 +173,17 @@ export function PhoneNotifications({ publicKey, devices, morning, evening, on }:
       });
       if (r.error) say("error", r.error);
       else say("ok", "Reminder times saved.");
+    });
+  }
+
+  function saveOffice(form: FormData) {
+    startTransition(async () => {
+      const r = await saveOfficeDigest({
+        time: String(form.get("time") ?? ""),
+        on: form.get("on") === "on",
+      });
+      if (r.error) say("error", r.error);
+      else say("ok", "Office reminder saved.");
     });
   }
 
@@ -262,6 +284,41 @@ export function PhoneNotifications({ publicKey, devices, morning, evening, on }:
         <div>
           <Button type="submit" variant="secondary" disabled={pending}>
             Save times
+          </Button>
+        </div>
+      </form>
+
+      <form
+        action={saveOffice}
+        aria-label="Office reminder"
+        className="flex flex-col gap-4 border-t border-border pt-4"
+      >
+        <Field
+          id="office-digest-time"
+          label="Office reminder"
+          hint="Today's meetings, tasks due and overdue, and who is responsible. Not on Fridays; nothing is sent on a day with nothing due."
+        >
+          <Input
+            id="office-digest-time"
+            name="time"
+            type="time"
+            defaultValue={officeTime}
+            required
+            className="max-w-40"
+          />
+        </Field>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            name="on"
+            defaultChecked={officeOn}
+            className="size-4 rounded-sm accent-(--accent)"
+          />
+          Send the office reminder
+        </label>
+        <div>
+          <Button type="submit" variant="secondary" disabled={pending}>
+            Save office reminder
           </Button>
         </div>
       </form>

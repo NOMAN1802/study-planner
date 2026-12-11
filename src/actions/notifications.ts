@@ -5,7 +5,11 @@ import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { pushConfigured } from "@/lib/push";
 import { pushToUser } from "@/lib/workstation/reminder-server";
-import { pushSubscriptionSchema, reminderTimesSchema } from "@/schemas/notifications";
+import {
+  officeDigestSchema,
+  pushSubscriptionSchema,
+  reminderTimesSchema,
+} from "@/schemas/notifications";
 
 type Result = { error?: string; ok?: boolean };
 
@@ -54,6 +58,19 @@ export async function saveReminderTimes(input: {
       eveningMin: parsed.data.evening,
       remindersOn: parsed.data.on,
     },
+  });
+  revalidatePath("/settings");
+  return { ok: true };
+}
+
+/** The morning office digest: on/off and its time. */
+export async function saveOfficeDigest(input: { time: string; on: boolean }): Promise<Result> {
+  const user = await requireUser();
+  const parsed = officeDigestSchema.safeParse(input);
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the time." };
+  await prisma.profile.update({
+    where: { id: user.id },
+    data: { officeDigestMin: parsed.data.time, officeDigestOn: parsed.data.on },
   });
   revalidatePath("/settings");
   return { ok: true };

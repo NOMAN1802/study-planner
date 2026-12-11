@@ -400,3 +400,73 @@ export function officeReport(input: {
     },
   };
 }
+
+// ---------------------------------------------------------------------------
+// Morning digest push
+
+/** The office digest's default time (09:00) and how long after it a late run still sends it. */
+export const DEFAULT_DIGEST_MIN = 9 * 60;
+export const DIGEST_WINDOW_MIN = 120;
+/** Friday is the weekly off day: no digest. */
+export const DIGEST_OFF_WEEKDAY = 5;
+export const DIGEST_KIND = "office-digest";
+
+/** Whether today's digest should go out now (weekday 0 = Sunday). */
+export function digestDue(minute: number, digestMin: number, weekday: number, sent: boolean) {
+  return (
+    !sent &&
+    weekday !== DIGEST_OFF_WEEKDAY &&
+    minute >= digestMin &&
+    minute < digestMin + DIGEST_WINDOW_MIN
+  );
+}
+
+/** At most this many tasks are named per line; the rest are counted. */
+const DIGEST_LIST = 3;
+
+/**
+ * The morning office push: today's meetings, tasks due today and overdue
+ * (with who is responsible), and how many wait on a client. Null when there
+ * is nothing to say.
+ */
+export function officeDigest(input: {
+  today: string;
+  tasks: readonly OfficeTask[];
+  meetings: readonly { day: string; time: string; title: string; clientId: string | null }[];
+  memberName: (id: string) => string | undefined;
+  clientName: (id: string) => string | undefined;
+}): { title: string; body: string; url: string } | null {
+  const { today } = input;
+  const open = sortTasks(input.tasks.filter((t) => t.state !== "DONE"));
+  const due = open.filter((t) => t.dueDay === today);
+  const overdue = open.filter((t) => t.dueDay !== null && t.dueDay < today);
+  const waiting = open.filter((t) => t.state === "WAITING").length;
+  const meetings = input.meetings
+    .filter((m) => m.day === today)
+    .sort((a, b) => a.time.localeCompare(b.time));
+  if (!due.length && !overdue.length && !meetings.length) return null;
+
+  const who = (t: OfficeTask) => {
+    const name = t.assigneeId ? input.memberName(t.assigneeId) : undefined;
+    return name ? `${t.title} (${name})` : t.title;
+  };
+  const list = (ts: readonly OfficeTask[]) =>
+    ts.slice(0, DIGEST_LIST).map(who).join(", ") +
+    (ts.length > DIGEST_LIST ? `, +${ts.length - DIGEST_LIST} more` : "");
+
+  const lines: string[] = [];
+  for (const m of meetings) {
+    const client = m.clientId ? input.clientName(m.clientId) : undefined;
+    lines.push(`📅 ${m.time} ${m.title}${client ? ` · ${client}` : ""}`);
+  }
+  if (due.length) lines.push(`Due today (${due.length}): ${list(due)}`);
+  if (overdue.length) lines.push(`Overdue (${overdue.length}): ${list(overdue)}`);
+  if (waiting) lines.push(`Waiting on client: ${waiting}`);
+
+  const parts = [
+    meetings.length ? `${meetings.length} meeting${meetings.length === 1 ? "" : "s"}` : null,
+    due.length ? `${due.length} due` : null,
+    overdue.length ? `${overdue.length} overdue` : null,
+  ].filter(Boolean);
+  return { title: `🏢 Office today: ${parts.join(" · ")}`, body: lines.join("\n"), url: "/office" };
+}

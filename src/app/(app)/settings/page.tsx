@@ -15,7 +15,13 @@ export default async function SettingsPage() {
   const [profile, devices] = await Promise.all([
     prisma.profile.findUniqueOrThrow({
       where: { id: user.id },
-      select: { morningMin: true, eveningMin: true, remindersOn: true },
+      select: {
+        morningMin: true,
+        eveningMin: true,
+        remindersOn: true,
+        officeDigestOn: true,
+        officeDigestMin: true,
+      },
     }),
     prisma.pushSubscription.findMany({
       where: { userId: user.id },
@@ -58,6 +64,8 @@ export default async function SettingsPage() {
           morning={hhmm(profile.morningMin)}
           evening={hhmm(profile.eveningMin)}
           on={profile.remindersOn}
+          officeTime={hhmm(profile.officeDigestMin)}
+          officeOn={profile.officeDigestOn}
         />
       </section>
     </div>

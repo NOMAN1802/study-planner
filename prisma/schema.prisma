@@ -62,17 +62,20 @@ enum ExamKind {
 
 /// One row per Supabase auth user. `id` equals `auth.users.id`.
 model Profile {
-  id           String   @id @db.Uuid
-  email        String
-  displayName  String?
-  timezone     String   @default("UTC")
-  weekStartsOn Int      @default(1)
+  id              String   @id @db.Uuid
+  email           String
+  displayName     String?
+  timezone        String   @default("UTC")
+  weekStartsOn    Int      @default(1)
   /// Study reminders pushed to the phone: on/off and local times (minutes from midnight).
-  remindersOn  Boolean  @default(true)
-  morningMin   Int      @default(320)
-  eveningMin   Int      @default(1330)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  remindersOn     Boolean  @default(true)
+  morningMin      Int      @default(320)
+  eveningMin      Int      @default(1330)
+  /// Office digest pushed at officeDigestMin (local minutes) except Fridays; off until turned on.
+  officeDigestOn  Boolean  @default(false)
+  officeDigestMin Int      @default(540)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   habits            Habit[]
   habitLogs         HabitLog[]

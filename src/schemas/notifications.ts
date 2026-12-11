@@ -20,3 +20,5 @@ export const reminderTimesSchema = z
     message: "The morning reminder must come before the evening one",
     path: ["evening"],
   });
+
+export const officeDigestSchema = z.object({ time, on: z.boolean() });

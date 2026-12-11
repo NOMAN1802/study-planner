@@ -352,7 +352,7 @@ A document can get follow-up tasks ("Submit quotation to X", "Collect payment");
 - [x] Sidebar item Office with the seven pages; `/work-station/office` redirects to `/office/tasks` and leaves the Study Station menu
 - [x] Forms (server actions + zod, ownership checked): quick add task from any page; meeting form with output and a repeatable "next step" row (what, who, by when) that creates the tasks; document forms with client and member pickers (not inline yet: the document form asks to add a client first)
 - [x] Dashboard card: office tasks due today and overdue, invoices outstanding (৳)
-- [ ] Optional push (Phase 14 sender): a 9:00 office digest on office days with today's and overdue tasks; off by default, switch in Settings
+- [x] Optional push (Phase 14 sender): a 9:00 office digest (every day but Friday, skipped when nothing is due) with today's and overdue tasks; off by default, switch in Settings
 - [ ] Tests: unit (all the logic) ✅, component (meeting form with next steps, document forms, filters), e2e (add member and client → quotation submitted → accepted → challan delivered → invoice part-paid then paid → meeting with two next steps → tasks per member → overview and report numbers; phone and desktop; axe in light and dark)
 
 **Gate:** all checks green on a production build, then deploy.

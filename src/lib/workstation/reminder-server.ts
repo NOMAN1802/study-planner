@@ -4,7 +4,9 @@
  * goes out at most once a day (ReminderSent).
  */
 import type { CurrentUser } from "@/lib/auth";
-import type { WeekStart } from "@/lib/dates";
+import { toLocalDateTimeInput, type WeekStart } from "@/lib/dates";
+import { DIGEST_KIND, digestDue, officeDigest } from "@/lib/office";
+import { getOfficeData } from "@/lib/office-server";
 import { prisma } from "@/lib/prisma";
 import { sendPush, type PushPayload } from "@/lib/push";
 import {
@@ -76,7 +78,10 @@ export type RunResult = { users: number; sent: { userId: string; kind: ReminderK
 
 export async function runReminders(at = new Date()): Promise<RunResult> {
   const profiles = await prisma.profile.findMany({
-    where: { remindersOn: true, pushSubscriptions: { some: {} } },
+    where: {
+      OR: [{ remindersOn: true }, { officeDigestOn: true }],
+      pushSubscriptions: { some: {} },
+    },
     select: {
       id: true,
       email: true,
@@ -84,22 +89,28 @@ export async function runReminders(at = new Date()): Promise<RunResult> {
       weekStartsOn: true,
       morningMin: true,
       eveningMin: true,
+      remindersOn: true,
+      officeDigestOn: true,
+      officeDigestMin: true,
     },
   });
   const result: RunResult = { users: profiles.length, sent: [] };
   for (const p of profiles) {
-    const now = localNow(at, p.timezone);
-    const sentToday = await prisma.reminderSent.findMany({
-      where: { userId: p.id, day: now.dayKey },
-      select: { kind: true },
-    });
-    const due = dueReminders(now.minute, p, new Set(sentToday.map((r) => r.kind)));
     const user: CurrentUser = {
       id: p.id,
       email: p.email,
       timezone: p.timezone,
       weekStartsOn: p.weekStartsOn as WeekStart,
     };
+    if (p.officeDigestOn)
+      result.sent.push(...(await sendOfficeDigest(user, p.officeDigestMin, at)));
+    if (!p.remindersOn) continue;
+    const now = localNow(at, p.timezone);
+    const sentToday = await prisma.reminderSent.findMany({
+      where: { userId: p.id, day: now.dayKey },
+      select: { kind: true },
+    });
+    const due = dueReminders(now.minute, p, new Set(sentToday.map((r) => r.kind)));
     result.sent.push(...(await sendSessionReminders(user, at)));
     if (due.length === 0) continue;
 
@@ -166,4 +177,39 @@ async function sendSessionReminders(user: CurrentUser, at: Date) {
     out.push({ userId: user.id, kind });
   }
   return out;
+}
+
+/**
+ * The morning office digest (not on Fridays): today's meetings and the tasks
+ * due today or overdue, with who is responsible. Uses the calendar day, not
+ * the study day, so an early digest time still means today.
+ */
+async function sendOfficeDigest(user: CurrentUser, digestMin: number, at: Date) {
+  const local = toLocalDateTimeInput(at, user.timezone);
+  const day = local.slice(0, 10);
+  const minute = Number(local.slice(11, 13)) * 60 + Number(local.slice(14, 16));
+  const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
+  const sent = await prisma.reminderSent.findFirst({
+    where: { userId: user.id, day, kind: DIGEST_KIND },
+    select: { id: true },
+  });
+  if (!digestDue(minute, digestMin, weekday, sent !== null)) return [];
+  // Claim it first (also when there is nothing to say), so overlapping runs cannot both send it.
+  const claimed = await prisma.reminderSent
+    .createMany({ data: [{ userId: user.id, kind: DIGEST_KIND, day }], skipDuplicates: true })
+    .then((r) => r.count > 0);
+  if (!claimed) return [];
+  const data = await getOfficeData(user, at);
+  const members = new Map(data.members.map((m) => [m.id, m.name]));
+  const clients = new Map(data.clients.map((c) => [c.id, c.name]));
+  const message = officeDigest({
+    today: data.today,
+    tasks: data.tasks,
+    meetings: data.meetings,
+    memberName: (id) => members.get(id),
+    clientName: (id) => clients.get(id),
+  });
+  if (!message) return [];
+  await pushToUser(user.id, { ...message, tag: `${DIGEST_KIND}-${day}` });
+  return [{ userId: user.id, kind: DIGEST_KIND }];
 }

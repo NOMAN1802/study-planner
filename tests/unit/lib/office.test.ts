@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  digestDue,
   docOpen,
   docState,
   dueBucket,
   invoiceInfo,
   loadByMember,
   nextDocNumber,
+  officeDigest,
   officeReport,
   sortTasks,
   stateFields,
@@ -203,5 +205,67 @@ describe("officeReport", () => {
     });
     expect(report.challans).toEqual({ made: 1, delivered: 1 });
     expect(report.meetings).toEqual({ held: 1, nextStepsOpen: 1 });
+  });
+});
+
+describe("office digest", () => {
+  it("is due from its time for two hours, once, never on Friday", () => {
+    // 2026-12-10 is a Thursday (4), 2026-12-11 a Friday (5).
+    expect(digestDue(540, 540, 4, false)).toBe(true);
+    expect(digestDue(539, 540, 4, false)).toBe(false);
+    expect(digestDue(659, 540, 4, false)).toBe(true);
+    expect(digestDue(660, 540, 4, false)).toBe(false);
+    expect(digestDue(545, 540, 4, true)).toBe(false);
+    expect(digestDue(545, 540, 5, false)).toBe(false);
+  });
+
+  it("lists meetings, due and overdue tasks with who is responsible", () => {
+    const names: Record<string, string> = { a: "Rahim", c: "ABC Ltd" };
+    const msg = officeDigest({
+      today: TODAY,
+      tasks: [
+        task({ title: "Send quotation", assigneeId: "a", dueDay: TODAY, priority: "HIGH" }),
+        task({ title: "Deliver challan", dueDay: "2026-12-09", state: "WAITING" }),
+        task({ title: "Old", state: "DONE", dueDay: "2026-12-01" }),
+        task({ title: "Later", dueDay: "2026-12-20" }),
+      ],
+      meetings: [
+        { day: TODAY, time: "15:00", title: "Review", clientId: null },
+        { day: TODAY, time: "11:00", title: "Site visit", clientId: "c" },
+        { day: "2026-12-12", time: "10:00", title: "Tomorrow", clientId: null },
+      ],
+      memberName: (id) => names[id],
+      clientName: (id) => names[id],
+    });
+    expect(msg?.title).toBe("🏢 Office today: 2 meetings · 1 due · 1 overdue");
+    expect(msg?.body.split("\n")).toEqual([
+      "📅 11:00 Site visit · ABC Ltd",
+      "📅 15:00 Review",
+      "Due today (1): Send quotation (Rahim)",
+      "Overdue (1): Deliver challan",
+      "Waiting on client: 1",
+    ]);
+    expect(msg?.url).toBe("/office");
+  });
+
+  it("names three tasks and counts the rest; says nothing on an empty day", () => {
+    const due = ["A", "B", "C", "D", "E"].map((title) => task({ title, dueDay: TODAY }));
+    const msg = officeDigest({
+      today: TODAY,
+      tasks: due,
+      meetings: [],
+      memberName: () => undefined,
+      clientName: () => undefined,
+    });
+    expect(msg?.body).toBe("Due today (5): A, B, C, +2 more");
+    expect(
+      officeDigest({
+        today: TODAY,
+        tasks: [task({ dueDay: "2026-12-20" })],
+        meetings: [],
+        memberName: () => undefined,
+        clientName: () => undefined,
+      }),
+    ).toBeNull();
   });
 });
