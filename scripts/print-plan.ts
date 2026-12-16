@@ -216,13 +216,15 @@ async function main() {
               ? `${short(e.subjectId ?? undefined)} final`
               : "Mock test",
       ),
-      done: lectures.length > 0 || words !== "–" || side.size > 0,
+      done: lectures.length > 0 || words !== "–" || side.size > 0 || exams.length > 0,
     });
-    if (lectures.length > 0)
-      pendingDaily = lectures.map((t) =>
-        examTitle(t.title, lectureSubjects.find((x) => x.topics.includes(t))?.id),
-      );
-    else if (exams.some((e) => e.kind === "DAILY")) pendingDaily = [];
+    // The daily exam is on the previous study day's lectures, and counts for
+    // their day: none is due when that day has one recorded, or had no lecture.
+    pendingDaily = exams.some((e) => e.kind === "DAILY")
+      ? []
+      : lectures.map((t) =>
+          examTitle(t.title, lectureSubjects.find((x) => x.topics.includes(t))?.id),
+        );
   }
   if (data.exams.some((e) => e.kind === "DAILY" && e.day === today)) pendingDaily = [];
 
