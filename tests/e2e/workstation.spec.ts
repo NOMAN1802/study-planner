@@ -18,7 +18,7 @@ async function browserToday(page: Page): Promise<string> {
 async function setUpPlan(page: Page) {
   await page.goto("/work-station");
   await expect(page.getByRole("heading", { name: "Set up your BCS study plan" })).toBeVisible();
-  await expect(page.getByText("164 lectures")).toBeVisible();
+  await expect(page.getByText("154 lectures")).toBeVisible();
   await page.getByLabel("First study day").fill(await browserToday(page));
   await page.getByRole("button", { name: "Create study plan" }).click();
   await expect(page.getByRole("heading", { name: "BCS Preliminary" })).toBeVisible({
@@ -45,7 +45,7 @@ test.describe("work-station", () => {
     await expect(items.first()).toContainText(
       /(Words 1–[45]|Vocabulary revision) · Vocabulary 01: Part 1/,
     );
-    await expect(items.first()).toContainText("30 min · at the office");
+    await expect(items.first()).toContainText("9:00–9:30 am · at the office");
     // The word day links to the vocabulary lecture behind it.
     await expect(items.first().getByRole("link", { name: /^Lecture/ })).toHaveAttribute(
       "href",
@@ -57,7 +57,7 @@ test.describe("work-station", () => {
     await expect(math).toHaveCount(2);
     await expect(math.first()).toContainText("hour 1 of 6");
     await expect(math.last()).toContainText("hour 2 of 6");
-    const lecture = items.filter({ hasText: "Lit 01: Literary Terms" });
+    const lecture = items.filter({ hasText: /^Lit 01: Literary Terms/ });
     await expect(lecture).toHaveCount(1);
     // Its lecture book pages open through the app (a signed link to private storage).
     await expect(lecture.getByTestId("ws-book")).toHaveAttribute(
@@ -85,14 +85,19 @@ test.describe("work-station", () => {
     await page.getByRole("link", { name: "Subjects", exact: true }).click();
     await expect(page.getByTestId("ws-subject")).toHaveCount(10);
     const english = subjectCard(page, "English Literature + Grammar");
-    await expect(english.getByTestId("ws-subject-progress")).toHaveText("0/30");
-    // One lecture per video: each part of a split video is its own lecture with one link.
-    for (const [title, url] of [
-      ["Grammar 1.1: Basic & Gerund Participle (Part-1)", "https://youtu.be/VPCPjHUP3FY"],
-      ["Grammar 1.2: Basic & Gerund Participle (Part-2)", "https://youtu.be/3v6N-2270EU"],
+    await expect(english.getByTestId("ws-subject-progress")).toHaveText("0/29");
+    // A merged lecture links each of its videos as a part.
+    const grammar1 = english
+      .getByTestId("ws-topic")
+      .filter({ hasText: "Grammar 1: Basic & Gerund Participle" });
+    for (const [part, url] of [
+      ["Part 1", "https://youtu.be/VPCPjHUP3FY"],
+      ["Part 2", "https://youtu.be/3v6N-2270EU"],
     ]) {
-      const topic = english.getByTestId("ws-topic").filter({ hasText: title });
-      await expect(topic.getByRole("link", { name: /^Lecture/ })).toHaveAttribute("href", url);
+      await expect(grammar1.getByRole("link", { name: new RegExp(`^${part}`) })).toHaveAttribute(
+        "href",
+        url,
+      );
     }
     // Each subject has a day-by-day routine: English starts on day 1 with its first lecture.
     const routine = english.getByTestId("ws-subject-routine");
@@ -107,23 +112,23 @@ test.describe("work-station", () => {
     await page.reload();
     await expect(
       subjectCard(page, "English Literature + Grammar").getByTestId("ws-subject-progress"),
-    ).toHaveText("1/30");
+    ).toHaveText("1/29");
 
     // Archived: the finished lecture, still ticked on Subjects too.
     await page.getByRole("link", { name: "Archived", exact: true }).click();
     await expect(page).toHaveURL(/\/work-station\/archived$/);
-    await expect(page.getByTestId("ws-archived-lectures")).toHaveText("1/164");
+    await expect(page.getByTestId("ws-archived-lectures")).toHaveText("1/154");
     await expect(page.getByTestId("ws-archived-topic")).toHaveCount(1);
     await expect(page.getByTestId("ws-archived-topic")).toContainText("Lit 01: Literary Terms");
 
     // Plan: lecture count and subject order.
     await page.getByRole("link", { name: "Plan", exact: true }).click();
-    await expect(page.getByTestId("ws-lectures-done")).toHaveText("1/164");
+    await expect(page.getByTestId("ws-lectures-done")).toHaveText("1/154");
     await expect(page.getByTestId("ws-plan-subject").first()).toContainText(
       "English Literature + Grammar",
     );
     await expect(page.getByTestId("ws-plan-subject").nth(2)).toContainText("Math + Mental Ability");
-    await expect(page.getByText("103 learning + 18 revision days")).toBeVisible();
+    await expect(page.getByText("108 learning + 12 revision days")).toBeVisible();
     // Start day and plan length can change without losing progress.
     const plan = page.getByRole("form", { name: "Plan settings" });
     const startDay = await plan.getByLabel("First study day").inputValue();
@@ -148,7 +153,7 @@ test.describe("work-station", () => {
     await expect(
       page.getByRole("form", { name: "Plan settings" }).getByRole("list", { name: "Holiday list" }),
     ).toContainText("Wed 16 Dec");
-    await expect(page.getByTestId("ws-lectures-done")).toHaveText("1/164");
+    await expect(page.getByTestId("ws-lectures-done")).toHaveText("1/154");
 
     // Office: the old Study Station tab now leads to Office tasks; a task added there shows in Tasks.
     await page.goto("/work-station/office");
@@ -255,7 +260,8 @@ test.describe("work-station", () => {
     // Practice: same topic, checked as you go, not saved.
     await page.goto("/work-station/exams");
     const practice = page.getByTestId("practice-start");
-    await expect(practice.getByRole("checkbox", { name: /Lit 01: Literary Terms/ })).toBeChecked();
+    // Its daily exam is taken, so it is no longer picked by default: pick it.
+    await practice.getByRole("checkbox", { name: /Lit 01: Literary Terms/ }).check();
     await practice.getByLabel("Questions").selectOption("10");
     await practice.getByRole("button", { name: "Start practice" }).click();
     await expect(page).toHaveURL(/\/work-station\/practice\?topic=[0-9a-f-]+&n=10$/);
@@ -270,7 +276,7 @@ test.describe("work-station", () => {
     await expect(
       page
         .getByTestId("ws-item")
-        .filter({ hasText: "Lit 01: Literary Terms" })
+        .filter({ hasText: /^Lit 01: Literary Terms/ })
         .getByTestId("ws-question-bank"),
     ).toHaveAttribute("href", /^\/work-station\/practice\?topic=[0-9a-f-]+&n=all&from=today$/);
     await page.goto("/work-station/subjects");
@@ -301,7 +307,7 @@ test.describe("work-station", () => {
     await expect(page.getByRole("link", { name: /^Start / })).toHaveCount(0);
 
     const items = page.getByTestId("ws-item");
-    const lecture = items.filter({ hasText: "Lit 01: Literary Terms" });
+    const lecture = items.filter({ hasText: /^Lit 01: Literary Terms/ });
     const saved = serverActionDone(page);
     await lecture.getByRole("checkbox", { name: "Mark Lit 01: Literary Terms as done" }).check();
     await saved;
@@ -310,7 +316,7 @@ test.describe("work-station", () => {
     await expect(lecture).toHaveAttribute("data-done", "true");
     // Ticked items stay on the list.
     await page.reload();
-    await expect(items.filter({ hasText: "Lit 01: Literary Terms" })).toHaveAttribute(
+    await expect(items.filter({ hasText: /^Lit 01: Literary Terms/ })).toHaveAttribute(
       "data-done",
       "true",
     );
@@ -335,6 +341,21 @@ test.describe("work-station", () => {
       // Extra time: with the lecture, its question bank (and daily exam, when the
       // bank has its questions) done, the next lecture in the plan is offered; ticking it counts for
       // today, keeps it listed as an extra lecture and offers the one after it.
+      // The shared question bank may hold Lit 01's questions: then record its daily exam first.
+      const examFirst = page.getByText(
+        "Study ahead: the next lecture unlocks once today's daily exam is done.",
+      );
+      if (await examFirst.isVisible()) {
+        await page.goto("/work-station/exams");
+        const form = page.getByRole("form", { name: "Record exam" });
+        await form.getByLabel("Exam").selectOption("DAILY");
+        await form.getByLabel("Score").fill("15");
+        await form.getByLabel("Out of").fill("20");
+        await form.getByRole("button", { name: "Save result" }).click();
+        await expect(page.getByTestId("ws-exam-score").first()).toHaveText("15/2075%");
+        await page.goto("/work-station");
+        await expect(examFirst).toBeHidden();
+      }
       const extra = page.getByTestId("ws-extra-item");
       await expect(extra).toHaveCount(1);
       await expect(extra.first()).not.toHaveAttribute("data-done", "true");
@@ -374,6 +395,7 @@ test.describe("work-station accessibility", () => {
     await setUpPlan(page);
     for (const tab of ["today", "plan", "subjects", "exams", "office", "routine"]) {
       await page.goto(tab === "today" ? "/work-station" : `/work-station/${tab}`);
+      if (tab === "office") await expect(page).toHaveURL(/\/office\/tasks$/, { timeout: 30_000 });
       await expect(page.getByRole("status", { name: "Loading" })).toHaveCount(0);
       for (const theme of ["light", "dark"] as const) {
         await page.evaluate((t) => {
