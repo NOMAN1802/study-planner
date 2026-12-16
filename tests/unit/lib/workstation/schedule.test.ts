@@ -59,19 +59,6 @@ function input(over: Partial<ScheduleInput> = {}): ScheduleInput {
   };
 }
 
-/** The live plan's holidays: 15–17 Dec, 24 Dec, 8 Feb, 21 Feb, Eid 7–14 Mar, 26 Mar. */
-const HOLIDAYS = [
-  "2026-12-15",
-  "2026-12-16",
-  "2026-12-17",
-  "2026-12-24",
-  "2027-02-08",
-  "2027-02-21",
-  ...["07", "08", "09", "10", "11", "12", "13", "14"].map((d) => `2027-03-${d}`),
-  "2027-03-26",
-];
-
-const kinds = (s: ReturnType<typeof buildSchedule>, day: string) =>
   s.days.find((d) => d.day === day)?.items.map((i) => `${i.kind}:${i.cycles}`) ?? [];
 const topicsOn = (s: ReturnType<typeof buildSchedule>, day: string) =>
   s.days
