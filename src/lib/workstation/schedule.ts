@@ -52,9 +52,9 @@ export const HOLIDAY_LECTURES = 2;
 
 /**
  * Days with two lectures besides holidays, so every lecture ends by the last
- * learning day (user's choice, 16 Dec 2026: Thu 18 Mar 2027; never a Friday).
+ * learning day (user's choice, 16 Dec 2026: Wed 17 and Thu 18 Mar 2027; never a Friday).
  */
-export const TWO_LECTURE_DAYS: ReadonlySet<string> = new Set(["2027-03-18"]);
+export const TWO_LECTURE_DAYS: ReadonlySet<string> = new Set(["2027-03-17", "2027-03-18"]);
 
 /**
  * Planned lectures for a day. Extra ones done with spare time move the plan
