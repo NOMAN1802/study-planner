@@ -55,29 +55,29 @@ export const VOCAB_TOTAL_WORDS = 420;
 
 /**
  * The revision phase, in order: whole days given to one subject (or two
- * sharing a day). Subjects are named as in BCS_SYLLABUS. 18 days: Math, the
- * longest subject, gets 3, and the last 3 (no subjects) are full-syllabus
- * revision with mock tests.
+ * sharing a day). Subjects are named as in BCS_SYLLABUS. 12 days (user's
+ * choice, 16 Dec 2026): Math and Bangla get 2, and the last 2 (no subjects)
+ * are full-syllabus revision with mock tests.
  */
 export const REVISION_PLAN: readonly { subjects: readonly string[]; days: number }[] = [
   { subjects: ["Math + Mental Ability"], days: 2 },
-  { subjects: ["English Literature + Grammar"], days: 2 },
+  { subjects: ["English Literature + Grammar"], days: 1 },
   { subjects: ["Bangla Literature + Grammar"], days: 2 },
-  { subjects: ["International Affairs"], days: 2 },
-  { subjects: ["Bangladesh Affairs"], days: 2 },
-  { subjects: ["General Science"], days: 2 },
+  { subjects: ["International Affairs"], days: 1 },
+  { subjects: ["Bangladesh Affairs"], days: 1 },
+  { subjects: ["General Science"], days: 1 },
   { subjects: ["Computer & ICT"], days: 1 },
   { subjects: ["Geography", "Morality, Values & Good Governance"], days: 1 },
-  { subjects: [], days: 1 },
+  { subjects: [], days: 2 },
 ];
 export const REVISION_PLAN_DAYS = REVISION_PLAN.reduce((n, b) => n + b.days, 0);
 /**
- * Lectures: 1 a day Saturday–Thursday, 2 on holidays, 1 on Fridays (with 6 h
+ * Lectures: 1 a day Saturday–Thursday, 2 on holidays (and TWO_LECTURE_DAYS), 1 on Fridays (with 6 h
  * of weekly revision and the weekly exam); Math runs alongside, 2 hours a day. Subject finals take no day of their own (Friday, or
  * the subject's revision days). The live plan started 1 Dec 2026: lectures
- * end 16 Mar 2027 (106 days), then the 15-day revision (exam-ready 31 Mar 2027).
+ * end 18 Mar 2027 (108 days), then the 12-day revision (exam-ready 30 Mar 2027).
  */
-export const DEFAULT_LEARNING_DAYS = 106;
+export const DEFAULT_LEARNING_DAYS = 108;
 
 export const BCS_SYLLABUS: readonly SyllabusSubject[] = [
   {

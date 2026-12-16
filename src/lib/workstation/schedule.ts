@@ -4,9 +4,9 @@
  * out instead of leaving a stale timetable.
  *
  * Days 1…learningDays: subjects one at a time (in order), new vocabulary words
- * in a 30-minute office session (no study cycles; wordsFor: 4 a day, 5 on
- * Saturday, none new on Friday), one lecture a day, two on holidays
- * (lecturesFor), with the rest of the study session spent on the question bank
+ * in a 30-minute office session (no study cycles; wordsFor: 4 a day, 5 from
+ * MORE_WORDS_FROM, 5 on Saturday, none new on Friday), one lecture a day, two
+ * on holidays and TWO_LECTURE_DAYS (lecturesFor), with the rest of the study session spent on the question bank
  * of the day's lectures. Fridays also hold the weekly revision (6 h) + exam,
  * except on a holiday. Revision-only lectures (PlanTopic.revisionOnly) wait for
  * their subject's revision days.
@@ -50,11 +50,22 @@ export const FRIDAY_LECTURES = 1;
 export const HOLIDAY_LECTURES = 2;
 
 /**
+ * Fridays with two lectures (and the weekly exam), so every lecture ends
+ * within the 108 learning days (user's choice, 16 Dec 2026).
+ */
+export const TWO_LECTURE_DAYS: ReadonlySet<string> = new Set([
+  "2027-01-22",
+  "2027-02-05",
+  "2027-02-19",
+]);
+
+/**
  * Planned lectures for a day. Extra ones done with spare time move the plan
  * forward; missed ones push it out until caught up with extra lectures.
  */
-export function lecturesFor(weekday: number, holiday = false): number {
+export function lecturesFor(weekday: number, holiday = false, day?: string): number {
   if (holiday) return HOLIDAY_LECTURES;
+  if (day && TWO_LECTURE_DAYS.has(day)) return 2;
   return weekday === FRIDAY ? FRIDAY_LECTURES : DAILY_LECTURES;
 }
 /** New vocabulary words a day, Sunday–Thursday. */
@@ -64,10 +75,14 @@ export const SATURDAY_WORDS = 5;
 /** Words each vocabulary lecture is the reference for (12 days of 4). */
 export const WORDS_PER_VOCAB_LECTURE = 48;
 
-/** New vocabulary words on a weekday: none on Friday (revision only), more on Saturday. */
-export function wordsFor(weekday: number): number {
+/** From this day, one more word Sunday–Thursday, so all the words are learned by the plan's end. */
+export const MORE_WORDS_FROM = "2027-02-01";
+
+/** New vocabulary words on a day: none on Friday (revision only), more on Saturday. */
+export function wordsFor(weekday: number, day?: string): number {
   if (weekday === FRIDAY) return 0;
-  return weekday === SATURDAY ? SATURDAY_WORDS : WORDS_PER_DAY;
+  if (weekday === SATURDAY) return SATURDAY_WORDS;
+  return day && day >= MORE_WORDS_FROM ? WORDS_PER_DAY + 1 : WORDS_PER_DAY;
 }
 /** Hours of study each side-track lecture takes (lecture + practice). */
 export const SIDE_LECTURE_HOURS = 6;
@@ -418,7 +433,7 @@ export function buildSchedule(input: ScheduleInput): Schedule {
     // (wordsFor) in a 30-minute office session, so it takes no study cycles.
     // Fridays, and every day once all the words are learned, are for revising them.
     if (daily && !(isToday && input.dailyDoneToday)) {
-      const count = Math.min(wordsFor(weekday), Math.max(0, totalWords - words));
+      const count = Math.min(wordsFor(weekday, day), Math.max(0, totalWords - words));
       const first = words + 1;
       const topic = dailyTopicFor(daily, count > 0 ? first : Math.max(1, words));
       items.push({
@@ -497,7 +512,7 @@ export function buildSchedule(input: ScheduleInput): Schedule {
 
     // Lectures: always first in line, even after the learning phase (overflow).
     // The cap counts lectures, not cycles: a lecture with little left still counts as one.
-    const lectureCap = lecturesFor(weekday, holiday);
+    const lectureCap = lecturesFor(weekday, holiday, day);
     const doneLectures = isToday ? (input.lecturesDoneToday ?? 0) : 0;
     let lectureLeft = Math.max(0, lectureCap - doneLectures);
     let lecturedOn: string | undefined;

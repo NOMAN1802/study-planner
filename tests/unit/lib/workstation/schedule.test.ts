@@ -4,12 +4,14 @@ import {
   BCS_SYLLABUS,
   REVISION_ONLY_LECTURES,
   REVISION_PLAN,
+  REVISION_PLAN_DAYS,
   SIDE_TRACK_SUBJECTS,
 } from "@/lib/workstation/bcs-syllabus";
 import {
   DAILY_LECTURES,
   FRIDAY_LECTURES,
   HOLIDAY_LECTURES,
+  TWO_LECTURE_DAYS,
   buildSchedule,
   cycleLabels,
   subjectRoutine,
@@ -317,7 +319,7 @@ describe("buildSchedule", () => {
     );
   });
 
-  it("runs the BCS plan from 10 Dec, Lit 01–07 done: lectures end 15 Mar, exam-ready 31 Mar", () => {
+  it("runs the BCS plan from 16 Dec, Lit 01–10 done: lectures end 18 Mar, exam-ready 30 Mar", () => {
     const subjects: PlanSubject[] = BCS_SYLLABUS.map((sub, i) => ({
       id: `s${i}`,
       name: sub.name,
@@ -329,20 +331,28 @@ describe("buildSchedule", () => {
         id: `s${i}-${j}`,
         title: t.title,
         estCycles: 3,
-        done: i === 0 && j < 7, // Lit 01–07
+        done: i === 0 && j < 10, // English Literature: Lit 01–10
         spentCycles: 0,
         revisionOnly: REVISION_ONLY_LECTURES.has(t.title),
       })),
     }));
     const id = (name: string) => subjects.find((x) => x.name === name)!.id;
-    const holidayList = [...HOLIDAYS, "2027-01-24", "2027-03-06"];
+    // The user's holidays (16 Dec 2026): 16 Dec, 24 Dec, 24 Jan, 21 Feb, 5–13 Mar (Eid), 26 Mar.
+    const holidayList = [
+      "2026-12-16",
+      "2026-12-24",
+      "2027-01-24",
+      "2027-02-21",
+      ...Array.from({ length: 9 }, (_, i) => addDays("2027-03-05", i)),
+      "2027-03-26",
+    ];
     const s = buildSchedule(
       input({
         subjects,
         startDay: "2026-12-01",
-        today: "2026-12-10",
-        learningDays: 106,
-        revisionDays: 15,
+        today: "2026-12-16",
+        learningDays: 108,
+        revisionDays: REVISION_PLAN_DAYS,
         // The live routine: 7 cycles on office days, 15 on Friday and holidays.
         capacityByWeekday: [7, 7, 7, 7, 7, 15, 7],
         holidayCapacityByWeekday: [15, 15, 15, 15, 15, 15, 15],
@@ -357,31 +367,31 @@ describe("buildSchedule", () => {
     );
     expect(finals).toEqual([
       "2027-01-01 English Literature + Grammar",
-      "2027-01-22 Bangla Literature + Grammar",
-      "2027-02-05 International Affairs",
+      "2027-01-29 Bangla Literature + Grammar",
+      "2027-02-12 International Affairs",
       "2027-02-26 Bangladesh Affairs",
-      "2027-03-05 General Science",
       // Finished too late for a Friday: on the last of their revision days.
-      "2027-03-18 Math + Mental Ability",
-      "2027-03-29 Computer & ICT",
-      "2027-03-30 Geography",
-      "2027-03-30 Morality, Values & Good Governance",
+      "2027-03-20 Math + Mental Ability",
+      "2027-03-26 General Science",
+      "2027-03-27 Computer & ICT",
+      "2027-03-28 Geography",
+      "2027-03-28 Morality, Values & Good Governance",
     ]);
-    // 1 lecture a day (Friday too), 2 on holidays.
+    // 1 lecture a day (Friday too), 2 on holidays and the three two-lecture Fridays.
     const holidays = new Set(holidayList);
-    for (const d of s.days.filter((x) => x.phase === "learning" && x.day < "2027-03-15")) {
+    for (const d of s.days.filter((x) => x.phase === "learning")) {
       const lectures = d.items.filter((i) => i.kind === "topic").length;
-      expect(lectures, d.day).toBe(holidays.has(d.day) ? 2 : 1);
+      expect(lectures, d.day).toBe(holidays.has(d.day) || TWO_LECTURE_DAYS.has(d.day) ? 2 : 1);
     }
-    expect(topicsOn(s, "2026-12-10")).toEqual(["s0-7"]); // Lit 08
-    // Math: 2 hours a day (Fridays too), 4 on holidays; its last lecture (31st) on 5 Mar.
+    expect(topicsOn(s, "2026-12-16")).toEqual(["s0-10", "s0-11"]); // Grammar 1 and 2
+    // Math: 2 hours a day (Fridays too), 4 on holidays; its last lecture (31st) on 9 Mar.
     const math = id("Math + Mental Ability");
     const mathHours = (day: string) =>
       s.days.find((d) => d.day === day)!.items.filter((i) => i.kind === "side").length;
-    expect(mathHours("2026-12-10")).toBe(2);
-    expect(mathHours("2026-12-11")).toBe(2);
-    expect(mathHours("2026-12-15")).toBe(4);
-    expect(topicFinishDays(s.days).get(`${math}-30`)).toBe("2027-03-05");
+    expect(mathHours("2026-12-16")).toBe(4);
+    expect(mathHours("2026-12-17")).toBe(2);
+    expect(mathHours("2026-12-18")).toBe(2);
+    expect(topicFinishDays(s.days).get(`${math}-30`)).toBe("2027-03-09");
     // Spelling and the Bangla question-solving sessions wait for their revision days.
     const titleOf = (topicId: string) =>
       subjects.flatMap((x) => x.topics).find((t) => t.id === topicId)!.title;
@@ -391,16 +401,19 @@ describe("buildSchedule", () => {
         d.items.filter((i) => i.kind === "topic").map((i) => `${d.day} ${titleOf(i.topicId!)}`),
       );
     expect(revisionLectures).toEqual([
-      "2027-03-19 Grammar 17: Spelling",
-      "2027-03-21 সাহিত্য ১৪: বাংলা সাহিত্যের প্রশ্ন সলভ সেশন-১",
-      "2027-03-21 সাহিত্য ১৫: বাংলা সাহিত্যের প্রশ্ন সলভ সেশন-২",
-      "2027-03-22 সাহিত্য ১৬: বাংলা সাহিত্যের প্রশ্ন সলভ সেশন-৩",
+      "2027-03-21 Grammar 17: Spelling",
+      "2027-03-22 সাহিত্য ১৪: বাংলা সাহিত্যের প্রশ্ন সলভ সেশন-১",
+      "2027-03-22 সাহিত্য ১৫: বাংলা সাহিত্যের প্রশ্ন সলভ সেশন-২",
+      "2027-03-23 সাহিত্য ১৬: বাংলা সাহিত্যের প্রশ্ন সলভ সেশন-৩",
     ]);
-    // Lectures end 15 Mar, a day to spare; the 15 revision days run 17–31 Mar.
-    expect(s.projectedLearningEnd).toBe("2027-03-15");
-    expect(s.learningEnd).toBe("2027-03-16");
-    expect(s.planEnd).toBe("2027-03-31");
-    expect(s.bufferDays).toBe(1);
+    // Lectures end 18 Mar, on time; the 12 revision days run 19–30 Mar, mock tests last.
+    expect(s.projectedLearningEnd).toBe("2027-03-18");
+    expect(s.learningEnd).toBe("2027-03-18");
+    expect(s.planEnd).toBe("2027-03-30");
+    expect(s.bufferDays).toBe(0);
+    expect(s.days.find((d) => d.day === "2027-03-30")!.items.some((i) => i.kind === "mock")).toBe(
+      true,
+    );
   });
 });
 

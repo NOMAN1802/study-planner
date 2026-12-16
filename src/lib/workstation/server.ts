@@ -252,7 +252,7 @@ export async function getWorkstationData(
   const wordDays = [...vocabDays].filter((d) => d >= plan.startDay && d >= WORDS_FROM);
   /** New words learned on these days: 4 a day before the Friday/Saturday rule, then wordsFor. */
   const wordsOn = (days: readonly string[]) =>
-    days.reduce((n, d) => n + (d < WORD_RULE_FROM ? WORDS_PER_DAY : wordsFor(weekdayOf(d))), 0);
+    days.reduce((n, d) => n + (d < WORD_RULE_FROM ? WORDS_PER_DAY : wordsFor(weekdayOf(d), d)), 0);
 
   // Side-track hours (Math): one StudyCheck per hour, keyed `side:<topicId>:<hour>`.
   const sideHours = (counts: (day: string) => boolean) => {
