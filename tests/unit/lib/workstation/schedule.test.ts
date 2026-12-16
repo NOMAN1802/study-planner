@@ -59,6 +59,7 @@ function input(over: Partial<ScheduleInput> = {}): ScheduleInput {
   };
 }
 
+const kinds = (s: ReturnType<typeof buildSchedule>, day: string) =>
   s.days.find((d) => d.day === day)?.items.map((i) => `${i.kind}:${i.cycles}`) ?? [];
 const topicsOn = (s: ReturnType<typeof buildSchedule>, day: string) =>
   s.days
