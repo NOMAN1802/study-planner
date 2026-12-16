@@ -11,7 +11,8 @@
  * except on a holiday. Revision-only lectures (PlanTopic.revisionOnly) wait for
  * their subject's revision days.
  * A subject's final takes no day of its own: it replaces the weekly exam on
- * the first regular Friday after its last lecture, and the next subject's
+ * the first regular Friday after its last lecture (one final a Friday; the
+ * next waits for the following Friday), and the next subject's
  * lectures go on meanwhile. Finals still waiting when the learning phase ends
  * are taken on the last of the subject's revision days.
  * The next revisionDays: whole days per subject following the revision plan
@@ -50,14 +51,10 @@ export const FRIDAY_LECTURES = 1;
 export const HOLIDAY_LECTURES = 2;
 
 /**
- * Fridays with two lectures (and the weekly exam), so every lecture ends
- * within the 108 learning days (user's choice, 16 Dec 2026).
+ * Days with two lectures besides holidays, so every lecture ends by the last
+ * learning day (user's choice, 16 Dec 2026: Thu 18 Mar 2027; never a Friday).
  */
-export const TWO_LECTURE_DAYS: ReadonlySet<string> = new Set([
-  "2027-01-22",
-  "2027-02-05",
-  "2027-02-19",
-]);
+export const TWO_LECTURE_DAYS: ReadonlySet<string> = new Set(["2027-03-18"]);
 
 /**
  * Planned lectures for a day. Extra ones done with spare time move the plan
@@ -478,19 +475,26 @@ export function buildSchedule(input: ScheduleInput): Schedule {
       }
     }
 
-    // Finals due today: on a regular Friday of the learning phase, those of the
-    // subjects finished before today (side tracks wait for revision); in the
-    // revision phase, on the last of the subject's revision days; past the
+    // Finals due today: on a regular Friday of the learning phase, one subject
+    // finished before today (the earliest; side tracks wait for revision); in
+    // the revision phase, on the last of the subject's revision days; past the
     // plan, at once.
     setFinalsAside();
     const revisionDay = index - learningDays;
     const finalsToday: Work[] = [];
+    let fridayFinal: string | undefined;
     for (let i = 0; i < pendingFinals.length;) {
       const w = pendingFinals[i];
       const isSide = subjects.some((s) => s.id === w.subjectId && s.sideTrack);
+      const onFriday =
+        phase === "learning" &&
+        regularFriday &&
+        !isSide &&
+        (fridayFinal === undefined || fridayFinal === w.subjectId);
+      if (onFriday) fridayFinal = w.subjectId;
       const due =
         phase === "overflow" ||
-        (phase === "learning" && regularFriday && !isSide) ||
+        onFriday ||
         (phase === "revision" && revisionDay >= finalRevisionDay(input.revisionPlan, w.subjectId));
       if (due) finalsToday.push(...pendingFinals.splice(i, 1));
       else i += 1;

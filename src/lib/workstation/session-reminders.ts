@@ -454,3 +454,65 @@ export function printedTimetable(type: "office" | "off" | "friday"): TimetableRo
   }
   return rows;
 }
+
+/** A full-syllabus mock test, taken in the exam window (as long as the real preliminary). */
+export const MOCK_MINUTES = 120;
+
+export type StudyLoad = { sessions: number; minutes: number };
+
+/**
+ * How much study a day holds: its timetable sessions that have work, and
+ * their length (the exam window counts only the exams in it: the daily exam,
+ * finals and the mock test).
+ */
+export function studyLoad(
+  type: DayType,
+  items: readonly Placed[],
+  opts: { dailyExam?: boolean } = {},
+): StudyLoad {
+  let sessions = 0;
+  let minutes = 0;
+  for (const x of daySessions(type, items)) {
+    if (x.kind === "exams") {
+      const finals = x.items.filter((n) => items[n].kind === "subject-final").length;
+      const mocks = x.items.filter((n) => items[n].kind === "mock").length;
+      const exams =
+        (opts.dailyExam ? EXAM_SPEC.DAILY.minutes : 0) +
+        finals * EXAM_SPEC.SUBJECT_FINAL.minutes +
+        mocks * MOCK_MINUTES;
+      if (exams > 0) {
+        sessions += 1;
+        minutes += exams;
+      }
+      continue;
+    }
+    if (x.items.length === 0) continue;
+    sessions += 1;
+    minutes += x.endMin - x.startMin + (x.endMin < x.startMin ? 24 * 60 : 0);
+  }
+  return { sessions, minutes };
+}
+
+/** "10 h", "9 h 45", "45 min". */
+export function hoursLabel(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (h === 0) return `${m} min`;
+  return m === 0 ? `${h} h` : `${h} h ${String(m).padStart(2, "0")}`;
+}
+
+/**
+ * Where the study day stands at `minute`: the session going on (if any) and
+ * the next one with work in it. Sessions without work and the open exam
+ * window are skipped.
+ */
+export function nowAndNext(
+  sessions: readonly PlannedSession[],
+  minute: number,
+): { now: PlannedSession | null; next: PlannedSession | null } {
+  const at = dayOrder(minute);
+  const work = sessions.filter((x) => x.kind !== "exams" && x.items.length > 0);
+  const now = work.find((x) => dayOrder(x.startMin) <= at && at < dayOrder(x.endMin)) ?? null;
+  const next = work.find((x) => dayOrder(x.startMin) > at) ?? null;
+  return { now, next };
+}

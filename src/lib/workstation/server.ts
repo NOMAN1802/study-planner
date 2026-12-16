@@ -4,6 +4,7 @@ import { addDays, startOfWeekKey, weekdayOf } from "@/lib/planner";
 import { prisma } from "@/lib/prisma";
 import {
   DAY_START_MIN,
+  FRIDAY,
   formatMinute,
   localNow,
   studyCyclesByWeekday,
@@ -17,6 +18,7 @@ import {
   topicFinishDays,
   wordsFor,
   WORDS_PER_DAY,
+  type PlanItem,
   type PlanSubject,
   type Schedule,
 } from "@/lib/workstation/schedule";
@@ -28,7 +30,8 @@ import {
   VOCAB_TOTAL_WORDS,
   type LecturePart,
 } from "@/lib/workstation/bcs-syllabus";
-import { weeklyProgress, type WeekProgress } from "@/lib/workstation/progress";
+import { weeklyProgress, type DayMetrics, type WeekProgress } from "@/lib/workstation/progress";
+import { dayType, studyLoad } from "@/lib/workstation/session-reminders";
 import { questionCount } from "@/lib/workstation/question-sources";
 import { LECTURE_BOOK_SLICES } from "@/lib/workstation/lecture-books";
 import { lectureParts } from "@/lib/workstation/lecture-parts";
@@ -129,6 +132,12 @@ export async function getRoutineSlots(userId: string): Promise<WsSlot[]> {
 export async function hasStudyPlan(userId: string) {
   return (await prisma.studyPlan.count({ where: { userId } })) > 0;
 }
+
+/** Plan items that are exams of their own day (weekly exam, final, mock). */
+const EXAM_KIND_OF_ITEM = { "weekly-exam": 1, "subject-final": 1, mock: 1 } as const;
+
+const daysBetweenKeys = (from: string, to: string) =>
+  Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 
 export async function getWorkstationData(
   user: CurrentUser,
@@ -396,13 +405,78 @@ export async function getWorkstationData(
   for (const day of topicFinishDays(baseline.days).values()) {
     plannedByDay.set(day, (plannedByDay.get(day) ?? 0) + 1);
   }
+  // Week by week, planned against done: lectures, Math hours, words, exams and
+  // study time. Days before the baseline plan what was done on them.
+  const holidaySet = new Set(plan.holidays);
+  const typeOf = (day: string) =>
+    dayType({
+      phase: daysBetweenKeys(plan.startDay, day) < plan.learningDays ? "learning" : "revision",
+      holiday: holidaySet.has(day),
+      friday: weekdayOf(day) === FRIDAY,
+    });
+  const mainIds = new Set(mainLectures.map((t) => t.id));
+  const doneMetrics = new Map<string, DayMetrics>();
+  const doneItems = new Map<string, Pick<PlanItem, "kind">[]>();
+  const put = (day: string, kind: PlanItem["kind"]) =>
+    doneItems.set(day, [...(doneItems.get(day) ?? []), { kind }]);
+  for (const t of lectures) if (t.doneDay && mainIds.has(t.id)) put(t.doneDay, "topic");
+  for (const d of vocabDays) put(d, "daily");
+  for (const c of plan.checks) {
+    const kind = c.key.split(":")[0];
+    if (
+      kind === "side" ||
+      kind === "revision" ||
+      kind === "weekly-revision" ||
+      kind === "subject-revision"
+    )
+      put(c.day, kind);
+  }
+  const EXAM_ITEM = {
+    WEEKLY: "weekly-exam",
+    SUBJECT_FINAL: "subject-final",
+    MOCK: "mock",
+  } as const;
+  for (const e of finished) if (e.kind !== "DAILY") put(e.day, EXAM_ITEM[e.kind]);
+  for (const [day, items] of doneItems) {
+    const dailyExams = finished.filter((e) => e.kind === "DAILY" && e.day === day).length;
+    doneMetrics.set(day, {
+      lectures: items.filter((i) => i.kind === "topic").length,
+      mathHours: items.filter((i) => i.kind === "side").length,
+      words: wordDays.includes(day) ? wordsOn([day]) : 0,
+      dailyExams,
+      exams: items.filter((i) => i.kind in EXAM_KIND_OF_ITEM).length,
+      minutes: studyLoad(typeOf(day), items, { dailyExam: dailyExams > 0 }).minutes,
+    });
+  }
+  const plannedMetrics = new Map<string, DayMetrics>(
+    [...doneMetrics].filter(([day]) => before(day)),
+  );
+  for (const d of baseline.days) {
+    const topics = d.items.filter((i) => i.kind === "topic").length;
+    const words = d.items
+      .filter((i) => i.kind === "daily")
+      .map((i) => i.label.match(/^Words (\d+)–(\d+)/))
+      .reduce((n, m) => n + (m ? Number(m[2]) - Number(m[1]) + 1 : 0), 0);
+    plannedMetrics.set(d.day, {
+      lectures: topics,
+      mathHours: d.items.filter((i) => i.kind === "side").length,
+      words,
+      dailyExams: topics > 0 ? 1 : 0,
+      exams: d.items.filter((i) => i.kind in EXAM_KIND_OF_ITEM).length,
+      minutes: d.items.length
+        ? studyLoad(typeOf(d.day), d.items, { dailyExam: topics > 0 }).minutes
+        : 0,
+    });
+  }
   const progress = weeklyProgress({
     startDay: plan.startDay,
-    lastDay: [...plannedByDay.keys()].sort().at(-1) ?? plan.startDay,
+    lastDay: baseline.planEnd > today ? baseline.planEnd : today,
     today,
     plannedByDay,
     doneByDay,
     exams: finished,
+    plannedMetrics,
+    doneMetrics,
   });
 
   const weekStart = startOfWeekKey(today, user.weekStartsOn);

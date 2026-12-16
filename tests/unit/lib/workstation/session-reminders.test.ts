@@ -6,7 +6,10 @@ import {
   dayType,
   itemTimes,
   dueSessions,
+  hoursLabel,
   nearSession,
+  nowAndNext,
+  studyLoad,
   printedTimetable,
   sessionMessage,
   type Session,
@@ -196,5 +199,40 @@ describe("printedTimetable", () => {
     expect(friday).toContain("5:00–6:30 pm | Weekly revision (6 h in all) | 1 h 30");
     expect(friday).toContain("6:30–7:00 pm | Weekly exam (a subject final takes 1 h) | 30 min");
     expect(friday.at(-1)).toBe("Sat 5:20–8:20 am | Question bank | 3 h");
+  });
+});
+
+describe("study load and now/next", () => {
+  const officeDay = [
+    item("daily", "Words 9–12"),
+    item("side", "Math 1", { atOffice: true }),
+    item("topic", "Grammar 3"),
+    item("side", "Math 2"),
+    item("revision", "Question bank: Grammar 3"),
+  ];
+
+  it("counts an office day's sessions and hours, the daily exam included", () => {
+    // Vocabulary 30 min, Math 1 h + 1 h, video 1 h 15, book 3 h, question bank 3 h.
+    expect(studyLoad("office", officeDay)).toEqual({ sessions: 6, minutes: 585 });
+    expect(studyLoad("office", officeDay, { dailyExam: true })).toEqual({
+      sessions: 7,
+      minutes: 600,
+    });
+    expect(hoursLabel(600)).toBe("10 h");
+    expect(hoursLabel(585)).toBe("9 h 45");
+    expect(hoursLabel(30)).toBe("30 min");
+  });
+
+  it("finds the session going on and the next one, the next morning last", () => {
+    const sessions = daySessions("office", officeDay);
+    const at = (h: number, m = 0) => nowAndNext(sessions, h * 60 + m);
+    expect(at(9, 10).now?.kind).toBe("vocab");
+    expect(at(9, 10).next?.kind).toBe("math");
+    expect(at(12).now).toBeNull();
+    expect(at(12).next?.kind).toBe("video");
+    expect(at(22).now?.kind).toBe("math");
+    expect(at(22).next?.kind).toBe("qbank");
+    expect(at(6).now?.kind).toBe("qbank");
+    expect(at(6).next).toBeNull();
   });
 });

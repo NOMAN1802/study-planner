@@ -16,6 +16,39 @@ export type ExamResult = {
   total: number | null;
 };
 
+/** What one day plans or holds done, counted for the week-by-week comparison. */
+export type DayMetrics = {
+  /** Lectures of the subject order (Math is counted in hours). */
+  lectures: number;
+  mathHours: number;
+  words: number;
+  dailyExams: number;
+  /** Weekly exams, subject finals and mock tests. */
+  exams: number;
+  /** Study time in the timetable's sessions (see studyLoad). */
+  minutes: number;
+};
+
+export const NO_METRICS: DayMetrics = {
+  lectures: 0,
+  mathHours: 0,
+  words: 0,
+  dailyExams: 0,
+  exams: 0,
+  minutes: 0,
+};
+
+export function addMetrics(a: DayMetrics, b: DayMetrics): DayMetrics {
+  return {
+    lectures: a.lectures + b.lectures,
+    mathHours: a.mathHours + b.mathHours,
+    words: a.words + b.words,
+    dailyExams: a.dailyExams + b.dailyExams,
+    exams: a.exams + b.exams,
+    minutes: a.minutes + b.minutes,
+  };
+}
+
 export type WeekProgress = {
   /** First and last day of the week (Saturday–Friday, clipped to the plan). */
   start: string;
@@ -31,6 +64,8 @@ export type WeekProgress = {
   totalDone: number;
   dailyExams: number;
   weeklyExam: { score: number | null; total: number | null } | null;
+  /** The week's plan (whole week, and up to today) against what was done. */
+  compare: { planned: DayMetrics; plannedToDate: DayMetrics; done: DayMetrics };
 };
 
 /** The Friday that ends the week holding `day`. */
@@ -46,6 +81,9 @@ export function weeklyProgress(input: {
   plannedByDay: ReadonlyMap<string, number>;
   doneByDay: ReadonlyMap<string, number>;
   exams: readonly ExamResult[];
+  /** Per day, what the plan holds and what was done (for `compare`). */
+  plannedMetrics?: ReadonlyMap<string, DayMetrics>;
+  doneMetrics?: ReadonlyMap<string, DayMetrics>;
 }): WeekProgress[] {
   const { startDay, lastDay, today, plannedByDay, doneByDay } = input;
   const weeks: WeekProgress[] = [];
@@ -67,6 +105,10 @@ export function weeklyProgress(input: {
     }
     const inWeek = input.exams.filter((e) => e.day >= start && e.day <= end);
     const weekly = inWeek.find((e) => e.kind === "WEEKLY");
+    const sum = (m: ReadonlyMap<string, DayMetrics> | undefined, upTo: string) =>
+      days
+        .filter((d) => d <= upTo)
+        .reduce((acc, d) => addMetrics(acc, m?.get(d) ?? NO_METRICS), NO_METRICS);
     weeks.push({
       start,
       end,
@@ -78,6 +120,11 @@ export function weeklyProgress(input: {
       totalDone,
       dailyExams: inWeek.filter((e) => e.kind === "DAILY").length,
       weeklyExam: weekly ? { score: weekly.score, total: weekly.total } : null,
+      compare: {
+        planned: sum(input.plannedMetrics, end),
+        plannedToDate: sum(input.plannedMetrics, today),
+        done: sum(input.doneMetrics, end),
+      },
     });
     start = addDays(end, 1);
   }

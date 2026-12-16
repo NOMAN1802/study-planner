@@ -73,4 +73,32 @@ describe("weeklyProgress", () => {
     expect(weeks[0]).toMatchObject({ dailyExams: 2, weeklyExam: { score: 38.5, total: 50 } });
     expect(weeks[1]).toMatchObject({ dailyExams: 0, weeklyExam: null });
   });
+
+  it("compares each week's plan with what was done", () => {
+    const m = (lectures: number, minutes: number) => ({
+      lectures,
+      mathHours: 2,
+      words: 4,
+      dailyExams: lectures > 0 ? 1 : 0,
+      exams: 0,
+      minutes,
+    });
+    const weeks = weeklyProgress({
+      startDay: "2026-12-01",
+      lastDay: "2026-12-11",
+      today: "2026-12-08",
+      plannedByDay: new Map(),
+      doneByDay: new Map(),
+      exams: [],
+      plannedMetrics: new Map([
+        ["2026-12-05", m(1, 600)],
+        ["2026-12-08", m(1, 600)],
+        ["2026-12-10", m(1, 600)],
+      ]),
+      doneMetrics: new Map([["2026-12-05", m(1, 540)]]),
+    });
+    expect(weeks[1].compare.planned).toMatchObject({ lectures: 3, mathHours: 6, minutes: 1800 });
+    expect(weeks[1].compare.plannedToDate).toMatchObject({ lectures: 2, minutes: 1200 });
+    expect(weeks[1].compare.done).toMatchObject({ lectures: 1, words: 4, minutes: 540 });
+  });
 });

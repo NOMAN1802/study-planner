@@ -21,7 +21,15 @@ import {
   wordsFor,
 } from "@/lib/workstation/schedule";
 import { getWorkstationData } from "@/lib/workstation/server";
-import { TIMETABLE, printedTimetable } from "@/lib/workstation/session-reminders";
+import {
+  TIMETABLE,
+  dayType,
+  hoursLabel,
+  printedTimetable,
+  studyLoad,
+} from "@/lib/workstation/session-reminders";
+import type { PlanItem } from "@/lib/workstation/schedule";
+import type { DayMetrics } from "@/lib/workstation/progress";
 
 /**
  * Prints a study plan as a PDF: the summary, the routines, subjects and
@@ -96,6 +104,8 @@ function option(name: string) {
 
 type Row = {
   day: string;
+  /** Study sessions and hours: planned, or (before today) ticked done. */
+  study: string;
   words: string;
   math: string[];
   lectures: string[];
@@ -117,7 +127,7 @@ async function main() {
 
   const plan = await prisma.studyPlan.findUniqueOrThrow({
     where: { id: planId },
-    select: { userId: true, startDay: true, holidays: true, restDays: true },
+    select: { userId: true, startDay: true, holidays: true, restDays: true, rebasedOn: true },
   });
   const profile = await prisma.profile.findUniqueOrThrow({ where: { id: plan.userId } });
   const today =
@@ -158,6 +168,25 @@ async function main() {
     (x) => !x.isDaily && !SIDE_TRACK_SUBJECTS.has(x.name),
   );
   const mathSubject = data.subjects.find((x) => SIDE_TRACK_SUBJECTS.has(x.name));
+  // The day's timetable, and its sessions and hours (see studyLoad).
+  const typeOf = (day: string) =>
+    dayType({
+      phase:
+        Math.round((Date.parse(day) - Date.parse(plan.startDay)) / 86_400_000) <
+        data.plan.learningDays
+          ? "learning"
+          : "revision",
+      holiday: holidays.has(day),
+      friday: weekdayOf(day) === FRIDAY,
+    });
+  const studyText = (
+    day: string,
+    items: readonly Pick<PlanItem, "kind" | "atOffice">[],
+    dailyExam: boolean,
+  ) => {
+    const l = studyLoad(typeOf(day), items, { dailyExam });
+    return l.sessions === 0 ? "–" : `${l.sessions} · ${hoursLabel(l.minutes)}`;
+  };
   const finish = topicFinishDays(s.days);
   const finishOf = (t: { id: string; done: boolean; doneDay: string | null }) =>
     t.done ? t.doneDay : finish.get(t.id);
@@ -197,8 +226,35 @@ async function main() {
       if (t) side.set(mathName(t.title), [...(side.get(mathName(t.title)) ?? []), Number(hour)]);
     }
     const exams = data.exams.filter((e) => e.day === day && !e.inProgress);
+    const doneItems: Pick<PlanItem, "kind">[] = [
+      ...lectures.map(() => ({ kind: "topic" as const })),
+      ...(dailyDone.has(day) ? [{ kind: "daily" as const }] : []),
+      ...checks
+        .filter((c) => c.day === day)
+        .map((c) => c.key.split(":")[0])
+        .filter((k): k is "side" | "revision" | "weekly-revision" | "subject-revision" =>
+          ["side", "revision", "weekly-revision", "subject-revision"].includes(k),
+        )
+        .map((kind) => ({ kind })),
+      ...exams.flatMap((e): Pick<PlanItem, "kind">[] =>
+        e.kind === "WEEKLY"
+          ? [{ kind: "weekly-exam" }]
+          : e.kind === "SUBJECT_FINAL"
+            ? [{ kind: "subject-final" }]
+            : e.kind === "MOCK"
+              ? [{ kind: "mock" }]
+              : [],
+      ),
+    ];
     rows.push({
       day,
+      study: restDays.has(day)
+        ? "Rest"
+        : studyText(
+            day,
+            doneItems,
+            exams.some((e) => e.kind === "DAILY"),
+          ),
       words,
       math: [...side].map(([n, h]) => `${n} ${Math.min(...h)}–${Math.max(...h)}/6`),
       lectures: lectures.map((t) => t.title),
@@ -239,6 +295,7 @@ async function main() {
         lectures: [],
         notes: ["Rest day: no study"],
         exams: [],
+        study: "Rest",
         done: null,
       });
       continue;
@@ -266,6 +323,7 @@ async function main() {
     }
     rows.push({
       day: d.day,
+      study: studyText(d.day, d.items, pendingDaily.length > 0),
       words,
       math: [...side].map(([n, h]) => `${n} ${Math.min(...h)}–${Math.max(...h)}/6`),
       lectures: topics.map((i) => {
@@ -301,15 +359,54 @@ async function main() {
     const cls = [off && "off", rest && "rest", r.done !== null && "past"].filter(Boolean).join(" ");
     return `<tr class="${cls}">
       <td class="date">${fmt(r.day)}${off ? '<br><span class="tag">off day</span>' : ""}${rest ? '<br><span class="tag rest">rest day</span>' : ""}</td>
+      <td class="study">${esc(r.study)}</td>
       <td class="words${r.words === "revise" ? " muted" : ""}">${esc(r.words)}</td>
       <td>${math}</td><td>${lecture}</td><td>${exams}</td><td class="check">${box}</td></tr>`;
   };
   let table = "";
   rows.forEach((r, i) => {
     if (i === 0 || weekdayOf(r.day) === 6)
-      table += `<tr class="week"><td colspan="6">Week of ${fmt(r.day)}</td></tr>`;
+      table += `<tr class="week"><td colspan="7">Week of ${fmt(r.day)}</td></tr>`;
     table += dayRow(r);
   });
+
+  // ---------- Week by week: planned vs done ----------
+  const hoursNum = (min: number) => {
+    const h = min / 60;
+    return Number.isInteger(h) ? String(h) : h.toFixed(1);
+  };
+  const weekCols: [string, (m: DayMetrics) => number, (n: number) => string][] = [
+    ["Lectures", (m) => m.lectures, String],
+    ["Math h", (m) => m.mathHours, String],
+    ["Words", (m) => m.words, String],
+    ["Daily exams", (m) => m.dailyExams, String],
+    ["Weekly / final", (m) => m.exams, String],
+    ["Study h", (m) => m.minutes, hoursNum],
+  ];
+  const weekRows = data.progress
+    .map((w) => {
+      const upcoming = w.status === "upcoming";
+      const target = w.status === "current" ? w.compare.plannedToDate : w.compare.planned;
+      const cells = weekCols
+        .map(([, value, show]) => {
+          if (upcoming) return `<td class="num muted">${show(value(w.compare.planned))}</td>`;
+          const done = value(w.compare.done);
+          const planned = value(target);
+          const whole = value(w.compare.planned);
+          const of =
+            w.status === "current" && whole !== planned
+              ? `<br><span class="muted small">of ${show(whole)}</span>`
+              : "";
+          return `<td class="num${done < planned ? " short" : ""}">${show(done)} / ${show(planned)}${of}</td>`;
+        })
+        .join("");
+      const label =
+        w.status === "current"
+          ? `${dm(w.start)} – ${dm(w.end)}<br><span class="muted small">this week, to ${dm(today)}</span>`
+          : `${dm(w.start)} – ${dm(w.end)}`;
+      return `<tr${upcoming ? ' class="muted"' : ""}><td>${label}</td>${cells}</tr>`;
+    })
+    .join("");
 
   // ---------- Subjects and finals ----------
   const finals = new Map<string, { day: string; phase: string }>();
@@ -419,7 +516,8 @@ async function main() {
   .plain th { text-align: left; border-bottom: 1px solid #1a1a1a; padding: 4px 6px 4px 0; }
   .plain td { border-bottom: 1px solid #ddd; padding: 4px 6px 4px 0; vertical-align: top; }
   .days th { text-align: left; border-bottom: 1px solid #1a1a1a; padding: 4px 6px 4px 2px; white-space: nowrap; }
-  .days .words { white-space: nowrap; }
+  .days .words, .days .study { white-space: nowrap; }
+  .weeks td, .weeks th { white-space: nowrap; } .weeks .short { color: #a61b1b; }
   .days td { border-bottom: 1px solid #ddd; padding: 4px 6px 4px 2px; vertical-align: top; }
   .days tr { break-inside: avoid; }
   .days .week td { font: 700 10.5pt Charter, Georgia, serif; padding-top: 12px; border-bottom: 1px solid #1a1a1a; }
@@ -446,12 +544,12 @@ async function main() {
     .map(([x, k]) => `${SHORT[x.name] ?? x.name} ${k}`)
     .join(
       ", ",
-    )}.<br>One a day from Saturday to Thursday, one on a Friday (two on ${[...TWO_LECTURE_DAYS].map(fmt).join(", ")}), two on each off day, none on a rest day. The last lecture falls on <b>${lastLecture ? fmt(lastLecture) : "–"}</b>, ${spareText}.</td></tr>
+    )}.<br>One a day from Saturday to Thursday, one on a Friday, two on each off day and on ${[...TWO_LECTURE_DAYS].map(fmt).join(", ")}, none on a rest day. The last lecture falls on <b>${lastLecture ? fmt(lastLecture) : "–"}</b>, ${spareText}.</td></tr>
 <tr><td>Math + Mental Ability</td><td>${mathSubject?.topics.length ?? 0} lectures of 6 hours, ${mathSubject?.topics.filter((t) => t.done).length ?? 0} done. Two hours a day, four on off days. Finished <b>${mathEnd ? fmt(mathEnd) : "–"}</b>.</td></tr>
 ${changes ? `<tr><td>Changes, ${dm(today)}</td><td>${esc(changes)}</td></tr>` : ""}
 <tr><td>Vocabulary</td><td>${VOCAB_TOTAL_WORDS} words. Four a day (five from ${fmt(MORE_WORDS_FROM)}), five on Saturdays, none new on Fridays (revision only).${vocabEnd ? ` All words learned by <b>${fmt(vocabEnd)}</b>.` : ""}</td></tr>
 <tr><td>Off days</td><td>${plan.holidays.map(dm).join(", ") || "–"}</td></tr>
-<tr><td>Rest days</td><td>${plan.restDays.map(fmt).join(", ") || "–"}. No study at all: the plan moves on a day.</td></tr>
+<tr><td>Rest days</td><td>${plan.restDays.length > 0 ? `${plan.restDays.map(fmt).join(", ")}. No study at all: the plan moves on a day.` : "None. A rest day has no study at all and moves the plan on a day."}</td></tr>
 </table></section>
 
 <section><h2>Order of work for each lecture</h2>
@@ -487,9 +585,13 @@ ${changes ? `<tr><td>Changes, ${dm(today)}</td><td>${esc(changes)}</td></tr>` : 
       : "No spare day is left before revision. Make up a missed lecture on the next Friday, out of its six hours of weekly revision, or on the next off day."
   }</p></section>
 
+<section style="break-before: page"><h2>Week by week: planned vs done</h2>
+<p class="muted">Each week runs Saturday to Friday. Past weeks show done / planned; this week shows what is done against the plan up to today; later weeks show the plan. The plan is the one made on ${dm(plan.rebasedOn ?? plan.startDay)}; weeks before it plan what was done. Study hours are the timetable lengths of the sessions planned or ticked done (the app does not time your study). Shortfalls are in red.</p>
+<table class="plain weeks"><tr><th>Week</th>${weekCols.map(([l]) => `<th class="num">${l}</th>`).join("")}</tr>${weekRows}</table></section>
+
 <section style="break-before: page"><h2>Day by day</h2>
-<p class="muted">Words gives the vocabulary word numbers. Math gives the lecture and its hours (MA = mental ability). Each lecture's question bank is the next morning, 5:20–8:20; the daily exam listed on a day is on the previous study day's lectures. Days before ${dm(today)} show what was done.</p>
-<table class="days"><tr><th>Date</th><th>Words</th><th>Math</th><th>Lecture or revision</th><th>Exams, 8:30 am–11 pm</th><th></th></tr>${table}</table></section>
+<p class="muted">Study gives the day's study sessions and hours (from the timetable; before ${dm(today)}, the sessions ticked done). Words gives the vocabulary word numbers. Math gives the lecture and its hours (MA = mental ability). Each lecture's question bank is the next morning, 5:20–8:20; the daily exam listed on a day is on the previous study day's lectures. Days before ${dm(today)} show what was done.</p>
+<table class="days"><tr><th>Date</th><th>Study</th><th>Words</th><th>Math</th><th>Lecture or revision</th><th>Exams, 8:30 am–11 pm</th><th></th></tr>${table}</table></section>
 </body></html>`;
 
   const dir = mkdtempSync(join(tmpdir(), "plan-"));

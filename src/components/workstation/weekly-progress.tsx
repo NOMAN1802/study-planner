@@ -1,6 +1,6 @@
 import { formatDay } from "@/components/workstation/format";
 import { cn } from "@/lib/utils";
-import type { WeekProgress } from "@/lib/workstation/progress";
+import type { DayMetrics, WeekProgress } from "@/lib/workstation/progress";
 import { DAILY_LECTURES } from "@/lib/workstation/schedule";
 
 const range = (w: WeekProgress) =>
@@ -18,9 +18,30 @@ function gap(n: number): string {
   return `${Math.abs(n)} ${n > 0 ? "ahead" : "behind"} (${dayText})`;
 }
 
+const hours = (minutes: number) => {
+  const h = minutes / 60;
+  return Number.isInteger(h) ? String(h) : h.toFixed(1);
+};
+
+/** The columns compared, each "done / planned". */
+const COLUMNS: {
+  key: string;
+  label: string;
+  value: (m: DayMetrics) => number;
+  show: (n: number) => string;
+}[] = [
+  { key: "lectures", label: "Lectures", value: (m) => m.lectures, show: String },
+  { key: "math", label: "Math h", value: (m) => m.mathHours, show: String },
+  { key: "words", label: "Words", value: (m) => m.words, show: String },
+  { key: "daily", label: "Daily exams", value: (m) => m.dailyExams, show: String },
+  { key: "exams", label: "Weekly/final", value: (m) => m.exams, show: String },
+  { key: "hours", label: "Study h", value: (m) => m.minutes, show: hours },
+];
+
 /**
- * Lectures done against the plan as made on the start day, week by week
- * (Saturday–Friday), with each week's daily and weekly exams.
+ * Week by week (Saturday–Friday): what was done against the plan, for
+ * lectures, Math hours, words, exams and study hours, with the weekly exam's
+ * score. The plan is the one made on the day it was last laid out.
  */
 export function WeeklyProgress({ weeks }: { weeks: readonly WeekProgress[] }) {
   if (weeks.length === 0) return null;
@@ -38,7 +59,7 @@ export function WeeklyProgress({ weeks }: { weeks: readonly WeekProgress[] }) {
           id="weekly-progress-title"
           className="font-display text-base font-medium tracking-tight"
         >
-          Weekly progress vs plan
+          Week by week: planned vs done
         </h2>
         {current ? (
           <span
@@ -52,25 +73,22 @@ export function WeeklyProgress({ weeks }: { weeks: readonly WeekProgress[] }) {
         )}
       </header>
       <div className="overflow-x-auto px-4 pb-4 sm:px-5">
-        <table className="w-full min-w-[34rem] text-sm">
+        <table className="w-full min-w-[46rem] text-sm">
           <caption className="sr-only">
-            Lectures done each week (Saturday to Friday) against the plan as made on the start day,
-            with the running total and that week&apos;s exams.
+            Each week (Saturday to Friday): what was done against the plan as made on 16 Dec
+            (earlier weeks plan what was done), for lectures, Math hours, vocabulary words, exams
+            and study hours; the current week against the plan up to today.
           </caption>
           <thead>
             <tr className="border-b border-border text-left text-xs text-fg-muted">
               <th scope="col" className="py-2 pr-3 font-medium">
                 Week
               </th>
-              <th scope="col" className="py-2 pr-3 text-right font-medium">
-                Done / planned
-              </th>
-              <th scope="col" className="py-2 pr-3 font-medium">
-                Running total
-              </th>
-              <th scope="col" className="py-2 pr-3 text-right font-medium">
-                Daily exams
-              </th>
+              {COLUMNS.map((c) => (
+                <th key={c.key} scope="col" className="py-2 pr-3 text-right font-medium">
+                  {c.label}
+                </th>
+              ))}
               <th scope="col" className="py-2 font-medium">
                 Weekly exam
               </th>
@@ -79,8 +97,7 @@ export function WeeklyProgress({ weeks }: { weeks: readonly WeekProgress[] }) {
           <tbody>
             {weeks.map((w) => {
               const upcoming = w.status === "upcoming";
-              const target = w.status === "current" ? w.plannedToDate : w.planned;
-              const diff = w.totalDone - w.totalPlanned;
+              const target = w.status === "current" ? w.compare.plannedToDate : w.compare.planned;
               return (
                 <tr
                   key={w.start}
@@ -95,28 +112,36 @@ export function WeeklyProgress({ weeks }: { weeks: readonly WeekProgress[] }) {
                   <th scope="row" className="py-2 pr-3 text-left font-normal whitespace-nowrap">
                     {range(w)}
                     {w.status === "current" ? (
-                      <span className="ml-2 text-xs font-medium text-mark">This week</span>
-                    ) : null}
-                  </th>
-                  <td className="py-2 pr-3 text-right font-mono tabular-nums">
-                    {upcoming ? `– / ${w.planned}` : `${w.done} / ${target}`}
-                    {w.status === "current" && w.plannedToDate !== w.planned ? (
-                      <span className="block text-[11px] text-fg-muted">
-                        of {w.planned} this week
+                      <span className="block text-xs font-medium text-mark">
+                        This week, to date
                       </span>
                     ) : null}
-                  </td>
-                  <td
-                    className={cn(
-                      "py-2 pr-3 text-xs whitespace-nowrap",
-                      !upcoming && diff < 0 ? "text-warning" : "text-fg-muted",
-                    )}
-                  >
-                    {upcoming ? "" : `${w.totalDone}/${w.totalPlanned} · ${gap(diff)}`}
-                  </td>
-                  <td className="py-2 pr-3 text-right font-mono tabular-nums">
-                    {upcoming ? "" : w.dailyExams}
-                  </td>
+                  </th>
+                  {COLUMNS.map((c) => {
+                    const done = c.value(w.compare.done);
+                    const planned = c.value(target);
+                    const short = !upcoming && done < planned;
+                    return (
+                      <td
+                        key={c.key}
+                        className={cn(
+                          "py-2 pr-3 text-right font-mono whitespace-nowrap tabular-nums",
+                          short && "text-warning",
+                        )}
+                        data-testid={`ws-week-${c.key}`}
+                      >
+                        {upcoming
+                          ? c.show(c.value(w.compare.planned))
+                          : `${c.show(done)} / ${c.show(planned)}`}
+                        {w.status === "current" &&
+                        c.value(w.compare.plannedToDate) !== c.value(w.compare.planned) ? (
+                          <span className="block text-[11px] text-fg-muted">
+                            of {c.show(c.value(w.compare.planned))}
+                          </span>
+                        ) : null}
+                      </td>
+                    );
+                  })}
                   <td className="py-2 text-xs whitespace-nowrap">
                     {w.weeklyExam ? (
                       w.weeklyExam.score !== null && w.weeklyExam.total !== null ? (

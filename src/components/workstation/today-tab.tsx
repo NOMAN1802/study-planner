@@ -10,6 +10,7 @@ import {
   secondaryLink,
 } from "@/components/workstation/format";
 import { LectureLinks } from "@/components/workstation/lecture-links";
+import { NowNext, type ChainStep, type NowNextSession } from "@/components/workstation/now-next";
 import { TodayExam } from "@/components/workstation/today-exam";
 import { ItemDone } from "@/components/workstation/item-done";
 import { TopicDone } from "@/components/workstation/topic-done";
@@ -24,7 +25,17 @@ import {
   weekCycles,
 } from "@/lib/workstation/routine";
 import type { PlanItem } from "@/lib/workstation/schedule";
-import { clock, dayType, daySessions, itemTimes } from "@/lib/workstation/session-reminders";
+import { weekdayOf } from "@/lib/planner";
+import {
+  clock,
+  dayType,
+  daySessions,
+  hoursLabel,
+  itemTimes,
+  nowAndNext,
+  studyLoad,
+  type PlannedSession,
+} from "@/lib/workstation/session-reminders";
 import { aheadSteps, todayProgress, type AheadStep, type TodayItem } from "@/lib/workstation/today";
 import type { WorkstationData } from "@/lib/workstation/server";
 
@@ -74,6 +85,80 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
         (x) => x.items.length > 0 || (x.kind === "exams" && dailyExamsDue.length > 0),
       );
   const inDay = (min: number) => (min < DAY_START_MIN ? min + 24 * 60 : min);
+  const lengthOf = (x: { startMin: number; endMin: number }) => hoursLabel(x.endMin - x.startMin);
+  const linesOf = (x: PlannedSession, its: readonly PlanItem[]) =>
+    x.kind === "exams"
+      ? [...dailyExamsDue.map((l) => `Daily exam: ${l}`), ...x.items.map((n) => its[n].label)]
+      : x.items.map((n) => its[n].label);
+  const asSlot = (x: PlannedSession, its: readonly PlanItem[]): NowNextSession => ({
+    title: x.title,
+    startMin: x.startMin,
+    endMin: x.endMin,
+    lines: linesOf(x, its),
+  });
+
+  // Now and next: by the clock, in today's timetable; once today's sessions are
+  // over, the first session of the next study day.
+  const load = rest
+    ? null
+    : (() => {
+        const l = studyLoad(type, items, { dailyExam: dailyExamsDue.length > 0 });
+        return { sessions: l.sessions, hours: hoursLabel(l.minutes) };
+      })();
+  const position = nowAndNext(sessions, now.minute);
+  const nextDay = schedule.days.find((d) => d.day > now.dayKey && d.items.length > 0);
+  const tomorrow =
+    !position.next && nextDay
+      ? (() => {
+          const t = dayType({
+            phase: nextDay.phase === "revision" ? "revision" : "learning",
+            holiday: plan.holidays.includes(nextDay.day),
+            friday: weekdayOf(nextDay.day) === FRIDAY,
+          });
+          const first = daySessions(t, nextDay.items).find(
+            (x) => x.kind !== "exams" && x.items.length > 0,
+          );
+          return first
+            ? {
+                day: nextDay.day,
+                session: {
+                  title: first.title,
+                  startMin: first.startMin,
+                  endMin: first.endMin,
+                  lines: first.items.map((n) => nextDay.items[n].label),
+                },
+              }
+            : null;
+        })()
+      : null;
+  // Each of today's lectures, step by step: video, book, question bank, daily exam.
+  const allSessions = rest ? [] : daySessions(type, items);
+  const isNow = (x: PlannedSession) =>
+    inDay(x.startMin) <= inDay(now.minute) && inDay(now.minute) < inDay(x.endMin);
+  const span = (x: PlannedSession) => `${clock(x.startMin)}–${clock(x.endMin)}`;
+  const chains = started
+    ? items.flatMap((item, n) => {
+        if (item.kind !== "topic" || !item.topicId) return [];
+        const topicDone = item.done === true;
+        const qbankItem = items.findIndex((i) => i.kind === "revision");
+        const step = (label: string, x: PlannedSession | undefined, done: boolean): ChainStep[] =>
+          x ? [{ label, time: span(x), state: done ? "done" : isNow(x) ? "now" : "todo" }] : [];
+        const at = (kind: string) =>
+          allSessions.find((x) => x.kind === kind && x.items.includes(n)) ??
+          (kind === "qbank" ? allSessions.find((x) => x.kind === "qbank") : undefined);
+        const steps: ChainStep[] = [
+          ...step("Video", at("video"), topicDone),
+          ...step("Book", at("book"), topicDone),
+          ...step("Question bank", at("qbank"), qbankItem >= 0 && items[qbankItem].done === true),
+          {
+            label: "Daily exam",
+            time: "next day 8:30 am–11 pm",
+            state: topicDone && !dueIds.has(item.topicId) ? "done" : "todo",
+          },
+        ];
+        return [{ lecture: item.label, steps }];
+      })
+    : [];
 
   return (
     <div className="flex flex-col gap-4">
@@ -106,11 +191,25 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
         <Stat
           label="Buffer"
           value={`${schedule.bufferDays >= 0 ? "+" : ""}${schedule.bufferDays}`}
-          detail={schedule.bufferDays >= 0 ? "spare days before revision" : "days behind plan"}
+          detail={`${schedule.bufferDays >= 0 ? "spare days" : "days behind"} · lectures end ${
+            schedule.projectedLearningEnd ? formatDay(schedule.projectedLearningEnd) : "–"
+          }`}
           tone={schedule.bufferDays < 0 ? "warning" : "accent"}
           testId="ws-buffer"
         />
       </StatStrip>
+
+      {started ? (
+        <NowNext
+          now={position.now ? asSlot(position.now, items) : null}
+          next={position.next ? asSlot(position.next, items) : null}
+          tomorrow={tomorrow}
+          chains={chains}
+          load={load}
+          lecturesEnd={schedule.projectedLearningEnd}
+          bufferDays={schedule.bufferDays}
+        />
+      ) : null}
 
       {exam && exam.bankSize > 0 ? <TodayExam choices={exam} /> : null}
 
@@ -293,13 +392,7 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
                 const isNow =
                   inDay(x.startMin) <= inDay(now.minute) && inDay(now.minute) < inDay(x.endMin);
                 const done = started && x.items.length > 0 && x.items.every((n) => items[n].done);
-                const lines =
-                  x.kind === "exams"
-                    ? [
-                        ...dailyExamsDue.map((l) => `Daily exam: ${l}`),
-                        ...x.items.map((n) => items[n].label),
-                      ]
-                    : x.items.map((n) => items[n].label);
+                const lines = linesOf(x, items);
                 return (
                   <li
                     key={x.startMin}
@@ -326,6 +419,9 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
                       </span>
                       <span className="shrink-0 font-mono text-xs text-fg-muted tabular-nums">
                         {clock(x.startMin)}–{clock(x.endMin)}
+                        {x.kind === "exams" ? null : (
+                          <span className="ml-1.5 text-fg-subtle">· {lengthOf(x)}</span>
+                        )}
                       </span>
                     </div>
                     <ul className="mt-1 flex flex-col gap-0.5">
