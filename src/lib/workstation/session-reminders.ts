@@ -55,26 +55,28 @@ const EXAMS = s(t(8, 30), t(23), "exams");
 const QBANK = s(t(5, 20), t(8, 20), "qbank");
 
 export const TIMETABLE: Record<DayType, readonly Session[]> = {
+  // Office time is for the lecture (the video, then the book PDF, both on the
+  // website); Math is the first thing at home, 6:30–8:30 pm. Sleep 11:15 pm.
   office: [
     EXAMS,
     s(t(9), t(9, 30), "vocab"),
-    s(t(9, 30), t(10, 30), "math", { hours: 1 }),
     // At 1.25× speed.
-    s(t(16, 30), t(17, 45), "video", { lecture: 0 }),
-    s(t(18, 50), t(21, 50), "book", { lecture: 0 }),
-    s(t(21, 50), t(22, 50), "math", { hours: 1 }),
+    s(t(9, 30), t(10, 30), "video", { lecture: 0 }),
+    s(t(16, 30), t(17, 45), "book", { lecture: 0 }),
+    s(t(18, 30), t(20, 30), "math", { hours: 2 }),
+    s(t(20, 45), t(23), "book", { lecture: 0 }),
     QBANK,
   ],
-  // Office day with the extra lecture: one Math hour; both lecture books get a
-  // first reading in the evening, their question banks on Friday morning.
+  // Office day with the extra lecture: both videos at the office, one Math
+  // hour; both lecture books in the evening, their question banks on Friday morning.
   thursday: [
     EXAMS,
     s(t(9), t(9, 30), "vocab"),
-    s(t(9, 30), t(10, 30), "math", { hours: 1 }),
-    s(t(16, 30), t(17, 45), "video", { lecture: 0 }),
-    s(t(18, 50), t(20, 20), "book", { lecture: 0 }),
-    s(t(20, 20), t(21, 35), "video", { lecture: 1 }),
-    s(t(21, 35), t(22, 50), "book", { lecture: 1 }),
+    s(t(9, 30), t(10, 30), "video", { lecture: 0 }),
+    s(t(16, 30), t(17, 45), "video", { lecture: 1 }),
+    s(t(18, 30), t(19, 30), "math", { hours: 1 }),
+    s(t(19, 30), t(21, 15), "book", { lecture: 0 }),
+    s(t(21, 25), t(23, 10), "book", { lecture: 1 }),
     QBANK,
   ],
   off: [
@@ -107,7 +109,7 @@ export const TIMETABLE: Record<DayType, readonly Session[]> = {
     s(t(9), t(9, 30), "vocab"),
     s(t(9, 30), t(10, 30), "revision"),
     s(t(16, 30), t(17, 45), "revision"),
-    s(t(18, 50), t(22, 50), "revision"),
+    s(t(18, 30), t(23), "revision"),
     s(t(5, 20), t(8, 20), "revision"),
   ],
   "revision-off": [
@@ -207,7 +209,7 @@ export function sessionMessage(x: Session, ctx: SessionContext): Reminder | null
         .reduce((n, y) => n + (y.hours ?? 0), 0);
       const mine = open(of("side").slice(before, before + (x.hours ?? 1)));
       return make(
-        mine.some((i) => i.atOffice) ? "Math video" : "Math",
+        "Math",
         mine.map((i) => i.label),
       );
     }
@@ -326,17 +328,16 @@ export function daySessions(type: DayType, items: readonly Placed[]): PlannedSes
     .sort((a, b) => dayOrder(a.startMin) - dayOrder(b.startMin))
     .map((x) => {
       const mine = sessionItems(x, type, items);
-      const office = x.kind === "math" && mine.some((n) => items[n].atOffice);
       return {
         ...x,
         title:
           x.kind === "math"
-            ? office
-              ? "Math video"
-              : "Math practice"
-            : x.kind === "video" && type === "office"
+            ? "Math practice"
+            : x.kind === "video" && (type === "office" || type === "thursday")
               ? "Lecture video (1.25× speed)"
-              : SESSION_TITLE[x.kind],
+              : x.kind === "book" && x.startMin < t(18)
+                ? "Lecture book PDF"
+                : SESSION_TITLE[x.kind],
         items: mine,
         nextMorning: x.startMin < DAY_START_MIN,
       };
@@ -386,7 +387,7 @@ const range = (from: number, to: number) =>
  * exam on the lecture (any time 8:30 am–11 pm the next day). The phone gets a
  * push SESSION_LEAD_MIN minutes before each.
  */
-export function printedTimetable(type: "office" | "off" | "friday"): TimetableRow[] {
+export function printedTimetable(type: "office" | "thursday" | "off" | "friday"): TimetableRow[] {
   const next = type === "friday" ? "Sat" : "next day";
   const sessions = [...TIMETABLE[type]]
     .filter((x) => x.kind !== "exams")
@@ -397,42 +398,46 @@ export function printedTimetable(type: "office" | "off" | "friday"): TimetableRo
       .reduce((sum, y) => sum + y.endMin - y.startMin, 0) / 60;
   let math = 0;
   let revision = 0;
+  const workDay = type === "office" || type === "thursday";
   const rows = sessions.map((x): TimetableRow => {
-    const ab = type === "off" ? ` ${"AB"[x.lecture ?? 0]}` : "";
+    const ab = type === "off" || type === "thursday" ? ` ${"AB"[x.lecture ?? 0]}` : "";
     let label: string;
     switch (x.kind) {
       case "vocab":
-        label =
-          type === "office"
-            ? "Vocabulary at the office (5 words on Saturday)"
-            : type === "friday"
-              ? "Vocabulary revision, no new words"
-              : "Vocabulary";
+        label = workDay
+          ? "Vocabulary at the office"
+          : type === "friday"
+            ? "Vocabulary, and the week's words"
+            : "Vocabulary";
         break;
       case "math":
         math += 1;
-        label =
-          type === "office"
-            ? math === 1
-              ? "Math video at the office"
-              : "Math book and practice"
-            : math === 1
+        label = workDay
+          ? "Math practice"
+          : math === 1
               ? (x.hours ?? 1) > 1
                 ? "Math videos"
                 : "Math video"
               : "Math practice";
         break;
       case "video":
-        label =
-          type === "office" ? "Lecture video at the office, 1.25× speed" : `Lecture${ab} video`;
+        label = workDay
+          ? `Lecture${ab} video on the website, at the office, 1.25× speed`
+          : `Lecture${ab} video`;
         break;
       case "book":
-        label = `Lecture${ab} book`;
+        label =
+          workDay && x.startMin < t(18)
+            ? "Lecture book PDF on the website, at the office: first reading"
+            : type === "office"
+              ? "Lecture book: finish it, one-page summary sheet"
+              : `Lecture${ab} book`;
         break;
       case "qbank":
-        label =
-          type === "office"
-            ? "Question bank on the lecture"
+        label = workDay
+          ? type === "thursday"
+            ? "Question bank, A and B"
+            : "Question bank on the lecture"
             : type === "off"
               ? "Question bank, A and B"
               : "Question bank";
@@ -458,7 +463,7 @@ export function printedTimetable(type: "office" | "off" | "friday"): TimetableRo
       main: ["video", "book", "qbank", "weekly-exam"].includes(x.kind),
     };
   });
-  if (type === "office") {
+  if (workDay) {
     rows.push({
       time: `next day ${range(EXAMS.startMin, EXAMS.endMin)}`,
       label: `Daily exam, ${EXAM_SPEC.DAILY.questions} questions`,

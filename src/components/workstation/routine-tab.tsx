@@ -258,7 +258,12 @@ function SlotForm({
 }
 
 const TIMETABLE_DAYS = [
-  { type: "office", title: "Saturday to Thursday", note: "Office day · one lecture" },
+  { type: "office", title: "Saturday to Wednesday", note: "Office day · one lecture" },
+  {
+    type: "thursday",
+    title: "Thursday",
+    note: "Office day · two lectures, one Math hour",
+  },
   {
     type: "off",
     title: "Off day",

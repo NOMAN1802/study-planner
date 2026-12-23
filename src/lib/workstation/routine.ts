@@ -46,7 +46,7 @@ export const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] a
 const hm = (h: number, m = 0) => h * 60 + m;
 
 const OFFICE_DAY: Omit<Slot, "weekday">[] = [
-  { startMin: hm(5), endMin: hm(5, 20), kind: "PERSONAL", label: "Wake up & prep" },
+  { startMin: hm(5, 15), endMin: hm(5, 20), kind: "PERSONAL", label: "Wake up" },
   {
     startMin: hm(5, 20),
     endMin: hm(8, 20),
@@ -55,24 +55,30 @@ const OFFICE_DAY: Omit<Slot, "weekday">[] = [
   },
   { startMin: hm(8, 20), endMin: hm(9), kind: "PERSONAL", label: "Commute" },
   { startMin: hm(9), endMin: hm(9, 30), kind: "OFFICE", label: "Vocabulary (at the office)" },
-  { startMin: hm(9, 30), endMin: hm(10, 30), kind: "OFFICE", label: "Math video (at the office)" },
+  {
+    startMin: hm(9, 30),
+    endMin: hm(10, 30),
+    kind: "OFFICE",
+    label: "Lecture video on the website (at the office, 1.25×)",
+  },
   { startMin: hm(10, 30), endMin: hm(16, 30), kind: "OFFICE", label: "Office work" },
   {
     startMin: hm(16, 30),
     endMin: hm(17, 45),
     kind: "OFFICE",
-    label: "Lecture video (at the office, 1.25×)",
+    label: "Lecture book PDF on the website (at the office)",
   },
   { startMin: hm(17, 45), endMin: hm(18), kind: "OFFICE", label: "Office work" },
-  { startMin: hm(18), endMin: hm(18, 50), kind: "PERSONAL", label: "Commute & rest" },
-  { startMin: hm(18, 50), endMin: hm(21, 50), kind: "STUDY", label: "Lecture book" },
-  { startMin: hm(21, 50), endMin: hm(22, 50), kind: "STUDY", label: "Math book & practice" },
-  { startMin: hm(22, 50), endMin: hm(23), kind: "PERSONAL", label: "Get ready for bed" },
+  { startMin: hm(18), endMin: hm(18, 30), kind: "PERSONAL", label: "Commute & rest" },
+  { startMin: hm(18, 30), endMin: hm(20, 30), kind: "STUDY", label: "Math practice" },
+  { startMin: hm(20, 30), endMin: hm(20, 45), kind: "PERSONAL", label: "Break" },
+  { startMin: hm(20, 45), endMin: hm(23), kind: "STUDY", label: "Lecture book & summary sheet" },
+  { startMin: hm(23), endMin: hm(23, 15), kind: "PERSONAL", label: "Get ready for bed" },
 ];
 
 /** Friday (holidays follow it for their study time; the Today page shows the off-day timetable). */
 const HOLIDAY: Omit<Slot, "weekday">[] = [
-  { startMin: hm(5), endMin: hm(5, 20), kind: "PERSONAL", label: "Wake up & prep" },
+  { startMin: hm(5, 15), endMin: hm(5, 20), kind: "PERSONAL", label: "Wake up" },
   {
     startMin: hm(5, 20),
     endMin: hm(8, 20),
@@ -100,12 +106,13 @@ const HOLIDAY: Omit<Slot, "weekday">[] = [
 ];
 
 /**
- * Office 09:00–18:00 Saturday–Thursday, Friday off. Sleep 23:00–05:00 every
- * night (6 hours). The order of work for a lecture: video at the office →
- * lecture book that evening → question bank the next morning → daily exam.
- * An office study day: lecture book 3 + Math 1 in the evening, then the next
- * morning's question bank 3 = 7 cycles (vocabulary and the videos are done at
- * the office); Friday (and holidays): 3 + 4 + 1 + 3 + 1 + 3 = 15 — 57 a week.
+ * Office 09:00–18:00 Saturday–Thursday, Friday off. Sleep 23:15–05:15 every
+ * night (6 hours). The order of work for a lecture: video, then the book PDF
+ * (first reading) at the office → Math 6:30–8:30 pm → the lecture book that
+ * evening → question bank the next morning → daily exam. An office study day:
+ * Math 2 + lecture book 2 in the evening, then the next morning's question
+ * bank 3 = 7 cycles (vocabulary, the video and the first reading are at the
+ * office); Friday (and holidays): 3 + 4 + 1 + 3 + 1 + 3 = 15 — 57 a week.
  */
 export function defaultRoutine(): Slot[] {
   return WEEK_ORDER.flatMap((weekday) =>

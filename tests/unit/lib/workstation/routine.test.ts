@@ -46,14 +46,15 @@ describe("default routine", () => {
     }
   });
 
-  it("leaves 6 hours of sleep every night, 23:00–05:00", () => {
+  it("leaves 6 hours of sleep every night, 23:15–05:15", () => {
     for (let weekday = 0; weekday < 7; weekday += 1) {
       const today = routine.filter((s) => s.weekday === weekday);
       const tomorrow = routine.filter((s) => s.weekday === (weekday + 1) % 7);
       const bedtime = Math.max(...today.map((s) => s.endMin));
       const wake = Math.min(...tomorrow.map((s) => s.startMin));
-      expect(formatMinute(bedtime)).toBe("23:00");
-      expect(formatMinute(wake)).toBe("05:00");
+      // Office days end at 23:15, Friday at 23:00.
+      expect(formatMinute(bedtime)).toBe(weekday === 5 ? "23:00" : "23:15");
+      expect(formatMinute(wake)).toBe("05:15");
       expect(24 * 60 - bedtime + wake).toBeGreaterThanOrEqual(6 * 60);
     }
   });
@@ -62,13 +63,18 @@ describe("default routine", () => {
     const sat = routine.filter((s) => s.weekday === 6 && s.kind === "STUDY");
     expect(sat.map((s) => [s.label, formatMinute(s.startMin), formatMinute(s.endMin)])).toEqual([
       ["Question bank (yesterday's lecture)", "05:20", "08:20"],
-      ["Lecture book", "18:50", "21:50"],
-      ["Math book & practice", "21:50", "22:50"],
+      ["Math practice", "18:30", "20:30"],
+      ["Lecture book & summary sheet", "20:45", "23:00"],
     ]);
-    // The videos and the vocabulary are at the office.
+    // The video, the book PDF and the vocabulary are at the office.
     expect(
       routine.filter((s) => s.weekday === 6 && s.kind === "OFFICE").map((s) => s.label),
-    ).toContain("Lecture video (at the office, 1.25×)");
+    ).toEqual(
+      expect.arrayContaining([
+        "Lecture video on the website (at the office, 1.25×)",
+        "Lecture book PDF on the website (at the office)",
+      ]),
+    );
   });
 
   it("counts cycles for a calendar day", () => {
@@ -165,15 +171,16 @@ describe("study days run from the office to the next morning's lecture book", ()
     const sat = studyDaySlots(routine, 6).map((s) => `${s.weekday}:${s.label}`);
     expect(sat).toEqual([
       "6:Vocabulary (at the office)",
-      "6:Math video (at the office)",
+      "6:Lecture video on the website (at the office, 1.25×)",
       "6:Office work",
-      "6:Lecture video (at the office, 1.25×)",
+      "6:Lecture book PDF on the website (at the office)",
       "6:Office work",
       "6:Commute & rest",
-      "6:Lecture book",
-      "6:Math book & practice",
+      "6:Math practice",
+      "6:Break",
+      "6:Lecture book & summary sheet",
       "6:Get ready for bed",
-      "0:Wake up & prep",
+      "0:Wake up",
       "0:Question bank (yesterday's lecture)",
       "0:Commute",
     ]);

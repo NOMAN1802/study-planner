@@ -101,7 +101,7 @@ function RoutineList({ days, color }: { days: SubjectRoutineDay[]; color: string
                   )}
                 </span>
                 <span className="shrink-0 font-mono text-xs text-fg-muted tabular-nums">
-                  {item.kind === "side" && item.atOffice ? "office" : plural(item.cycles, "cycle")}
+                  {item.kind === "side" && item.atOffice ? "1 hour" : plural(item.cycles, "cycle")}
                 </span>
               </li>
             ))}

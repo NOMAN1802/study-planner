@@ -48,9 +48,25 @@ describe("session timetable", () => {
       "9:00 am",
       "9:30 am",
       "4:30 pm",
-      "6:50 pm",
-      "9:50 pm",
+      "6:30 pm",
+      "8:45 pm",
       "5:20 am",
+    ]);
+  });
+
+  it("has Thursday's two lectures: both videos at the office, one Math hour, both books at home", () => {
+    expect(
+      TIMETABLE.thursday
+        .filter((x) => x.kind !== "exams")
+        .map((x) => `${clock(x.startMin)} ${x.kind}${x.lecture ?? ""}${x.hours ?? ""}`),
+    ).toEqual([
+      "9:00 am vocab",
+      "9:30 am video0",
+      "4:30 pm video1",
+      "6:30 pm math1",
+      "7:30 pm book0",
+      "9:25 pm book1",
+      "5:20 am qbank",
     ]);
   });
 
@@ -89,13 +105,13 @@ describe("sessionMessage", () => {
       body: "Words 41–44 · Vocabulary 01: Part 1\n9:00 am–9:30 am",
       url: "/work-station",
     });
-    expect(msg(9, 30)?.title).toBe("⏰ In 5 min: Math video");
-    expect(msg(9, 30)?.body).toContain("Math 05 · hour 3 of 6");
-    expect(msg(16, 30)?.title).toBe("⏰ In 5 min: Lecture video");
-    expect(msg(16, 30)?.body).toContain("Lit 07: The Victorian Period");
-    expect(msg(18, 50)?.title).toBe("⏰ In 5 min: Lecture book");
-    expect(msg(21, 50)?.title).toBe("⏰ In 5 min: Math");
-    expect(msg(21, 50)?.body).toContain("Math 05 · hour 4 of 6");
+    expect(msg(9, 30)?.title).toBe("⏰ In 5 min: Lecture video");
+    expect(msg(9, 30)?.body).toContain("Lit 07: The Victorian Period");
+    expect(msg(16, 30)?.title).toBe("⏰ In 5 min: Lecture book");
+    // Both of the day's Math hours in the evening, at home.
+    expect(msg(18, 30)?.title).toBe("⏰ In 5 min: Math");
+    expect(msg(18, 30)?.body).toContain("Math 05 · hour 3 of 6\nMath 05 · hour 4 of 6");
+    expect(msg(20, 45)?.title).toBe("⏰ In 5 min: Lecture book");
     expect(msg(5, 20)?.title).toBe("⏰ In 5 min: Question bank");
     expect(msg(5, 20)?.body).toBe("Lit 07: The Victorian Period\n5:20 am–8:20 am");
   });
@@ -149,9 +165,9 @@ describe("Today's timetable", () => {
   it("gives each office-day item its time in the routine", () => {
     expect(itemTimes("office", officeDay)).toEqual([
       "9:00–9:30 am",
-      "9:30–10:30 am",
-      "Video 4:30–5:45 pm · Book 6:50–9:50 pm",
-      "9:50–10:50 pm",
+      "6:30–8:30 pm",
+      "Video 9:30–10:30 am · Book 4:30–5:45 pm · Book 8:45–11:00 pm",
+      "6:30–8:30 pm",
       "Next morning 5:20–8:20 am",
     ]);
   });
@@ -161,10 +177,10 @@ describe("Today's timetable", () => {
     expect(sessions.map((x) => [clock(x.startMin), x.title])).toEqual([
       ["8:30 am", "Exams, any time until 11 pm"],
       ["9:00 am", "Vocabulary"],
-      ["9:30 am", "Math video"],
-      ["4:30 pm", "Lecture video (1.25× speed)"],
-      ["6:50 pm", "Lecture book"],
-      ["9:50 pm", "Math practice"],
+      ["9:30 am", "Lecture video (1.25× speed)"],
+      ["4:30 pm", "Lecture book PDF"],
+      ["6:30 pm", "Math practice"],
+      ["8:45 pm", "Lecture book"],
       ["5:20 am", "Question bank"],
     ]);
     expect(sessions.at(-1)).toMatchObject({ nextMorning: true, items: [4] });
@@ -172,17 +188,30 @@ describe("Today's timetable", () => {
 });
 
 describe("printedTimetable", () => {
-  const rows = (type: "office" | "off" | "friday") =>
+  const rows = (type: "office" | "thursday" | "off" | "friday") =>
     printedTimetable(type).map((r) => `${r.time} | ${r.label} | ${r.length}`);
 
   it("lists an office day as printed, ending with the next day's question bank and exam", () => {
     expect(rows("office")).toEqual([
-      "9:00–9:30 am | Vocabulary at the office (5 words on Saturday) | 30 min",
-      "9:30–10:30 am | Math video at the office | 1 h",
-      "4:30–5:45 pm | Lecture video at the office, 1.25× speed | 1 h 15",
-      "6:50–9:50 pm | Lecture book | 3 h",
-      "9:50–10:50 pm | Math book and practice | 1 h",
+      "9:00–9:30 am | Vocabulary at the office | 30 min",
+      "9:30–10:30 am | Lecture video on the website, at the office, 1.25× speed | 1 h",
+      "4:30–5:45 pm | Lecture book PDF on the website, at the office: first reading | 1 h 15",
+      "6:30–8:30 pm | Math practice | 2 h",
+      "8:45–11:00 pm | Lecture book: finish it, one-page summary sheet | 2 h 15",
       "next day 5:20–8:20 am | Question bank on the lecture | 3 h",
+      "next day 8:30 am–11:00 pm | Daily exam, 20 questions | 15 min",
+    ]);
+  });
+
+  it("lists Thursday with both lectures, ending before 11:15 pm", () => {
+    expect(rows("thursday")).toEqual([
+      "9:00–9:30 am | Vocabulary at the office | 30 min",
+      "9:30–10:30 am | Lecture A video on the website, at the office, 1.25× speed | 1 h",
+      "4:30–5:45 pm | Lecture B video on the website, at the office, 1.25× speed | 1 h 15",
+      "6:30–7:30 pm | Math practice | 1 h",
+      "7:30–9:15 pm | Lecture A book | 1 h 45",
+      "9:25–11:10 pm | Lecture B book | 1 h 45",
+      "next day 5:20–8:20 am | Question bank, A and B | 3 h",
       "next day 8:30 am–11:00 pm | Daily exam, 20 questions | 15 min",
     ]);
   });
@@ -212,11 +241,12 @@ describe("study load and now/next", () => {
   ];
 
   it("counts an office day's sessions and hours, the daily exam included", () => {
-    // Vocabulary 30 min, Math 1 h + 1 h, video 1 h 15, book 3 h, question bank 3 h.
-    expect(studyLoad("office", officeDay)).toEqual({ sessions: 6, minutes: 585 });
+    // Vocabulary 30 min, video 1 h, book PDF 1 h 15, Math 2 h, book 2 h 15,
+    // question bank 3 h.
+    expect(studyLoad("office", officeDay)).toEqual({ sessions: 6, minutes: 600 });
     expect(studyLoad("office", officeDay, { dailyExam: true })).toEqual({
       sessions: 7,
-      minutes: 600,
+      minutes: 615,
     });
     expect(hoursLabel(600)).toBe("10 h");
     expect(hoursLabel(585)).toBe("9 h 45");
@@ -227,10 +257,11 @@ describe("study load and now/next", () => {
     const sessions = daySessions("office", officeDay);
     const at = (h: number, m = 0) => nowAndNext(sessions, h * 60 + m);
     expect(at(9, 10).now?.kind).toBe("vocab");
-    expect(at(9, 10).next?.kind).toBe("math");
+    expect(at(9, 10).next?.kind).toBe("video");
     expect(at(12).now).toBeNull();
-    expect(at(12).next?.kind).toBe("video");
-    expect(at(22).now?.kind).toBe("math");
+    expect(at(12).next?.kind).toBe("book");
+    expect(at(19).now?.kind).toBe("math");
+    expect(at(22).now?.kind).toBe("book");
     expect(at(22).next?.kind).toBe("qbank");
     expect(at(6).now?.kind).toBe("qbank");
     expect(at(6).next).toBeNull();

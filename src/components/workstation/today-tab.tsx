@@ -322,7 +322,7 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
                         <span className="font-mono tabular-nums">
                           {times[i] ||
                             (item.kind === "daily" ? "30 min" : plural(item.cycles, "hour"))}
-                          {item.atOffice || item.kind === "daily" ? " · at the office" : ""}
+                          {item.kind === "daily" ? " · at the office" : ""}
                         </span>
                         {topic &&
                         (item.kind === "topic" || item.kind === "daily" || item.kind === "side") ? (
