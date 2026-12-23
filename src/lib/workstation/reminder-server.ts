@@ -16,7 +16,7 @@ import {
   type ReminderKind,
 } from "@/lib/workstation/reminders";
 import { getExamChoices } from "@/lib/workstation/exam-server";
-import { FRIDAY, localNow } from "@/lib/workstation/routine";
+import { FRIDAY, THURSDAY, localNow } from "@/lib/workstation/routine";
 import { getWorkstationData, type WorkstationData } from "@/lib/workstation/server";
 import {
   SESSION_LEAD_MIN,
@@ -152,6 +152,7 @@ async function sendSessionReminders(user: CurrentUser, at: Date) {
     phase: ctx.phase,
     holiday: data.isHoliday,
     friday: now.weekday === FRIDAY,
+    thursday: now.weekday === THURSDAY,
   });
   const sent = await prisma.reminderSent.findMany({
     where: { userId: user.id, day: now.dayKey, kind: { startsWith: "session-" } },

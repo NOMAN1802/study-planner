@@ -4,9 +4,9 @@
  * out instead of leaving a stale timetable.
  *
  * Days 1…learningDays: subjects one at a time (in order), new vocabulary words
- * in a 30-minute office session (no study cycles; wordsFor: 4 a day, 5 from
- * MORE_WORDS_FROM, 5 on Saturday, none new on Friday), one lecture a day, two
- * on holidays and TWO_LECTURE_DAYS (lecturesFor), with the rest of the study session spent on the question bank
+ * in a 30-minute office session (no study cycles; wordsFor: 4 every day from
+ * WORDS_EVERY_DAY_FROM), one lecture a day, two on Thursdays, holidays and
+ * TWO_LECTURE_DAYS, three on THREE_LECTURE_DAYS (lecturesFor), with the rest of the study session spent on the question bank
  * of the day's lectures. Fridays also hold the weekly revision (6 h) + exam,
  * except on a holiday. Revision-only lectures (PlanTopic.revisionOnly) wait for
  * their subject's revision days.
@@ -28,7 +28,7 @@
  * Their final is taken on the last of their revision days.
  */
 import { addDays, weekdayOf } from "@/lib/planner";
-import { FRIDAY, SATURDAY } from "@/lib/workstation/routine";
+import { FRIDAY, SATURDAY, THURSDAY } from "@/lib/workstation/routine";
 
 /**
  * Study cycles the daily vocabulary takes: none. It is a 30-minute session
@@ -49,46 +49,64 @@ export const DAILY_LECTURES = 1;
 export const FRIDAY_LECTURES = 1;
 /** Holidays (a Friday one too): two lectures and no weekly exam. */
 export const HOLIDAY_LECTURES = 2;
+/** Thursday, an office day: an extra lecture (user's choice, 23 Dec 2026). */
+export const THURSDAY_LECTURES = 2;
 
 /**
- * Days with two lectures besides holidays, so every lecture ends by the last
- * learning day (user's choice, 16 Dec 2026: Wed 17 and Thu 18 Mar 2027; never a Friday).
+ * Days with two lectures besides Thursdays and holidays, so the lectures end
+ * by 15 Mar 2027 (user's choice, 23 Dec 2026: two Fridays, which keep the
+ * weekly exam with a shorter revision).
  */
-export const TWO_LECTURE_DAYS: ReadonlySet<string> = new Set(["2027-03-17", "2027-03-18"]);
+export const TWO_LECTURE_DAYS: ReadonlySet<string> = new Set(["2027-01-15", "2027-01-22"]);
+/** Eid-break days with three lectures and no Math (user's choice, 23 Dec 2026). */
+export const THREE_LECTURE_DAYS: ReadonlySet<string> = new Set([
+  "2027-03-07",
+  "2027-03-08",
+  "2027-03-11",
+  "2027-03-12",
+]);
 
 /**
  * Planned lectures for a day. Extra ones done with spare time move the plan
  * forward; missed ones push it out until caught up with extra lectures.
  */
 export function lecturesFor(weekday: number, holiday = false, day?: string): number {
+  if (day && THREE_LECTURE_DAYS.has(day)) return 3;
   if (holiday) return HOLIDAY_LECTURES;
   if (day && TWO_LECTURE_DAYS.has(day)) return 2;
+  if (weekday === THURSDAY) return THURSDAY_LECTURES;
   return weekday === FRIDAY ? FRIDAY_LECTURES : DAILY_LECTURES;
 }
-/** New vocabulary words a day, Sunday–Thursday. */
+/** New vocabulary words a day (every day from WORDS_EVERY_DAY_FROM; before it, Sunday–Thursday). */
 export const WORDS_PER_DAY = 4;
-/** New words on Saturday, making up for Friday. */
+/** New words on Saturday before WORDS_EVERY_DAY_FROM, making up for Friday. */
 export const SATURDAY_WORDS = 5;
 /** Words each vocabulary lecture is the reference for (12 days of 4). */
 export const WORDS_PER_VOCAB_LECTURE = 48;
 
-/** From this day, one more word Sunday–Thursday, so all the words are learned by the plan's end. */
-export const MORE_WORDS_FROM = "2027-02-01";
+/** From this day, WORDS_PER_DAY new words every day, Friday and Saturday included (user, 23 Dec 2026). */
+export const WORDS_EVERY_DAY_FROM = "2026-12-24";
 
-/** New vocabulary words on a day: none on Friday (revision only), more on Saturday. */
+/**
+ * New vocabulary words on a day: WORDS_PER_DAY every day from
+ * WORDS_EVERY_DAY_FROM; before it, none on Friday and more on Saturday.
+ */
 export function wordsFor(weekday: number, day?: string): number {
+  if (!day || day >= WORDS_EVERY_DAY_FROM) return WORDS_PER_DAY;
   if (weekday === FRIDAY) return 0;
   if (weekday === SATURDAY) return SATURDAY_WORDS;
-  return day && day >= MORE_WORDS_FROM ? WORDS_PER_DAY + 1 : WORDS_PER_DAY;
+  return WORDS_PER_DAY;
 }
-/** Hours of study each side-track lecture takes (lecture + practice). */
-export const SIDE_LECTURE_HOURS = 6;
+/** Hours of study each side-track lecture takes (lecture + practice; 6 before 23 Dec 2026). */
+export const SIDE_LECTURE_HOURS = 5;
 /** Side-track hours a day while the other subjects still have lectures. */
 export const SIDE_DAY_HOURS = 2;
 /** Side-track hours on a holiday (double volume). */
 export const SIDE_HOLIDAY_HOURS = 4;
 /** Of those, hours studied at the office on office days (no study cycles). */
 export const SIDE_OFFICE_HOURS = 1;
+/** Side-track hours on a Thursday (office day with an extra lecture): the office hour only. */
+export const SIDE_THURSDAY_HOURS = 1;
 /** Side-track hours a day once the other subjects' lectures are done. */
 export const SIDE_FULL_DAY_HOURS = SIDE_LECTURE_HOURS;
 /** Revision days give each subject a block of this many cycles before rotating. */
@@ -154,6 +172,11 @@ export type ScheduleInput = {
   /** Days that already have a recorded weekly exam / mock test. */
   weeklyExamDays: readonly string[];
   mockDays: readonly string[];
+  /**
+   * Revision days (1-based) that hold a mock test, subject block or not. When
+   * given, they replace the default (a mock every second day without a block).
+   */
+  mockRevisionDays?: readonly number[];
   /** Hours already studied on side-track lectures, by topic id. */
   sideHoursDone?: Readonly<Record<string, number>>;
   /** Vocabulary words in all (default: WORDS_PER_VOCAB_LECTURE per vocabulary lecture). */
@@ -452,7 +475,15 @@ export function buildSchedule(input: ScheduleInput): Schedule {
     const sideItems: PlanItem[] = [];
     if (side.length > 0) {
       let hours =
-        queue.length === 0 ? SIDE_FULL_DAY_HOURS : holiday ? SIDE_HOLIDAY_HOURS : SIDE_DAY_HOURS;
+        queue.length === 0
+          ? SIDE_FULL_DAY_HOURS
+          : THREE_LECTURE_DAYS.has(day)
+            ? 0
+            : holiday
+              ? SIDE_HOLIDAY_HOURS
+              : weekday === THURSDAY
+                ? SIDE_THURSDAY_HOURS
+                : SIDE_DAY_HOURS;
       let office = weekday !== FRIDAY && !holiday ? SIDE_OFFICE_HOURS : 0;
       while (hours > 0 && side.length > 0) {
         const atOffice = office > 0;
@@ -507,9 +538,13 @@ export function buildSchedule(input: ScheduleInput): Schedule {
         : 0;
     const finalsReserve = finalsToday.reduce((n, w) => n + w.cycles, 0);
     const block = phase === "revision" ? revisionBlock(input.revisionPlan, revisionDay) : undefined;
-    // Without a subject block: a mock test every second day and on the last day.
+    // The plan's mock days, or else, without a subject block: a mock test
+    // every second day and on the last day.
     const mockDay =
-      phase === "revision" && !block && (revisionDay % 2 === 0 || revisionDay === revisionDays);
+      phase === "revision" &&
+      (input.mockRevisionDays
+        ? input.mockRevisionDays.includes(revisionDay)
+        : !block && (revisionDay % 2 === 0 || revisionDay === revisionDays));
     const mockReserve = mockDay && !mockDone.has(day) ? MOCK_CYCLES : 0;
     const reserve = Math.min(free, fridayReserve + finalsReserve + mockReserve);
     free -= reserve;

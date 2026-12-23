@@ -13,7 +13,6 @@ import {
   FRIDAY_LECTURES,
   VOCAB_MINUTES,
   WORDS_PER_DAY,
-  SATURDAY_WORDS,
   HOLIDAY_LECTURES,
   type PlanDay,
 } from "@/lib/workstation/schedule";
@@ -179,8 +178,8 @@ export function PlanTab({
                 style={{ backgroundColor: daily.color }}
                 aria-hidden
               />
-              {daily.name}: {WORDS_PER_DAY} new words a day, {SATURDAY_WORDS} on Saturday and
-              revision only on Friday, a {VOCAB_MINUTES}-minute session at the office.
+              {daily.name}: {WORDS_PER_DAY} new words every day, a {VOCAB_MINUTES}-minute session
+              at the office; Friday also revises the week&apos;s words.
             </li>
           ) : null}
         </ol>

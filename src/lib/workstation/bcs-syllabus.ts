@@ -52,30 +52,41 @@ export const REVISION_ONLY_LECTURES: ReadonlySet<string> = new Set([
 
 /** Vocabulary words in all: four a day across the plan (the last lecture covers fewer). */
 export const VOCAB_TOTAL_WORDS = 420;
+/**
+ * Words learned but never ticked in the app: the user had 28 by 23 Dec 2026,
+ * the ticked days count 12. Added to the words done.
+ */
+export const VOCAB_WORDS_UNTICKED = 16;
 
 /**
  * The revision phase, in order: whole days given to one subject (or two
- * sharing a day). Subjects are named as in BCS_SYLLABUS. 12 days (user's
- * choice, 16 Dec 2026): Math and Bangla get 2, and the last 2 (no subjects)
- * are full-syllabus revision with mock tests.
+ * sharing a day). Subjects are named as in BCS_SYLLABUS. 16 days (user's
+ * choice, 23 Dec 2026): Math, English and Bangla get 3, the last 2 (no
+ * subjects) are the last mock and a light day.
  */
 export const REVISION_PLAN: readonly { subjects: readonly string[]; days: number }[] = [
-  { subjects: ["Math + Mental Ability"], days: 2 },
-  { subjects: ["English Literature + Grammar"], days: 1 },
-  { subjects: ["Bangla Literature + Grammar"], days: 2 },
-  { subjects: ["International Affairs"], days: 1 },
-  { subjects: ["Bangladesh Affairs"], days: 1 },
+  { subjects: ["Math + Mental Ability"], days: 3 },
   { subjects: ["General Science"], days: 1 },
+  { subjects: ["English Literature + Grammar"], days: 3 },
+  { subjects: ["Bangla Literature + Grammar"], days: 3 },
   { subjects: ["Computer & ICT"], days: 1 },
   { subjects: ["Geography", "Morality, Values & Good Governance"], days: 1 },
+  { subjects: ["International Affairs"], days: 1 },
+  { subjects: ["Bangladesh Affairs"], days: 1 },
   { subjects: [], days: 2 },
 ];
 export const REVISION_PLAN_DAYS = REVISION_PLAN.reduce((n, b) => n + b.days, 0);
 /**
- * Lectures: 1 a day Saturday–Thursday, 2 on holidays (and TWO_LECTURE_DAYS), 1 on Fridays (with 6 h
- * of weekly revision and the weekly exam); Math runs alongside, 2 hours a day. Subject finals take no day of their own (Friday, or
- * the subject's revision days). The default for a new plan; the live plan (from 1 Dec 2026)
- * runs 110 learning days and 11 revision days: lectures end 20 Mar 2027, exam-ready 31 Mar 2027.
+ * Revision days (1-based) with a full mock test: the second English day, the
+ * ICT day, the International Affairs day and the second-last day.
+ */
+export const MOCK_REVISION_DAYS: readonly number[] = [6, 11, 13, 15];
+/**
+ * Lectures: 1 a day Saturday–Wednesday, 2 on Thursdays, holidays and TWO_LECTURE_DAYS, 1 on Fridays
+ * (with the weekly revision and exam); Math runs alongside, 2 hours a day. Subject finals take no day
+ * of their own (Friday, or the subject's revision days). The default for a new plan; the live plan
+ * (from 1 Dec 2026) runs 105 learning days and 16 revision days: lectures end 15 Mar 2027,
+ * exam-ready 31 Mar 2027.
  */
 export const DEFAULT_LEARNING_DAYS = 108;
 

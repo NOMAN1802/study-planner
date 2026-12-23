@@ -27,6 +27,7 @@ export const CYCLE_MINUTES = 60;
 export const FOCUS_MINUTES = 50;
 export const BREAK_MINUTES = 10;
 
+export const THURSDAY = 4;
 export const FRIDAY = 5;
 export const SATURDAY = 6;
 /** Saturday first: the week ends on the Friday holiday. */

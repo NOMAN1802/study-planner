@@ -1,7 +1,7 @@
 /**
  * A push 5 minutes before every study session of the day, following the
- * printed timetable for the kind of day (office day, off day, Friday (one
- * lecture), revision day). Pure: the scheduler route gathers the day's
+ * printed timetable for the kind of day (office day, Thursday (office day
+ * with an extra lecture), off day, Friday (one lecture), revision day). Pure: the scheduler route gathers the day's
  * plan and calls these.
  *
  * Times are local wall-clock minutes. A study day runs 08:30 → 08:30, so the
@@ -18,7 +18,7 @@ export const SESSION_LEAD_MIN = 5;
 /** A push is still sent this long after its time, if a scheduler run was missed. */
 export const SESSION_WINDOW_MIN = 10;
 
-export type DayType = "office" | "off" | "friday" | "revision" | "revision-off";
+export type DayType = "office" | "thursday" | "off" | "friday" | "revision" | "revision-off";
 
 type SessionKind =
   | "vocab"
@@ -63,6 +63,18 @@ export const TIMETABLE: Record<DayType, readonly Session[]> = {
     s(t(16, 30), t(17, 45), "video", { lecture: 0 }),
     s(t(18, 50), t(21, 50), "book", { lecture: 0 }),
     s(t(21, 50), t(22, 50), "math", { hours: 1 }),
+    QBANK,
+  ],
+  // Office day with the extra lecture: one Math hour; both lecture books get a
+  // first reading in the evening, their question banks on Friday morning.
+  thursday: [
+    EXAMS,
+    s(t(9), t(9, 30), "vocab"),
+    s(t(9, 30), t(10, 30), "math", { hours: 1 }),
+    s(t(16, 30), t(17, 45), "video", { lecture: 0 }),
+    s(t(18, 50), t(20, 20), "book", { lecture: 0 }),
+    s(t(20, 20), t(21, 35), "video", { lecture: 1 }),
+    s(t(21, 35), t(22, 50), "book", { lecture: 1 }),
     QBANK,
   ],
   off: [
@@ -122,11 +134,13 @@ export function dayType(input: {
   phase: "learning" | "revision";
   holiday: boolean;
   friday: boolean;
+  thursday?: boolean;
 }): DayType {
   if (input.phase === "revision")
     return input.holiday || input.friday ? "revision-off" : "revision";
   if (input.holiday) return "off";
   if (input.friday) return "friday";
+  if (input.thursday) return "thursday";
   return "office";
 }
 

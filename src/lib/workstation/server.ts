@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import {
   DAY_START_MIN,
   FRIDAY,
+  THURSDAY,
   formatMinute,
   localNow,
   studyCyclesByWeekday,
@@ -24,10 +25,12 @@ import {
 } from "@/lib/workstation/schedule";
 import type { ExamKind } from "@/schemas/workstation";
 import {
+  MOCK_REVISION_DAYS,
   REVISION_ONLY_LECTURES,
   REVISION_PLAN,
   SIDE_TRACK_SUBJECTS,
   VOCAB_TOTAL_WORDS,
+  VOCAB_WORDS_UNTICKED,
   type LecturePart,
 } from "@/lib/workstation/bcs-syllabus";
 import { weeklyProgress, type DayMetrics, type WeekProgress } from "@/lib/workstation/progress";
@@ -259,7 +262,7 @@ export async function getWorkstationData(
   }
   for (const c of plan.checks) if (c.key.startsWith("daily:")) vocabDays.add(c.day);
   const wordDays = [...vocabDays].filter((d) => d >= plan.startDay && d >= WORDS_FROM);
-  /** New words learned on these days: 4 a day before the Friday/Saturday rule, then wordsFor. */
+  /** New words learned on these days: 4 a day before the Friday/Saturday rule, then wordsFor (4 every day from 24 Dec). */
   const wordsOn = (days: readonly string[]) =>
     days.reduce((n, d) => n + (d < WORD_RULE_FROM ? WORDS_PER_DAY : wordsFor(weekdayOf(d), d)), 0);
 
@@ -293,6 +296,7 @@ export async function getWorkstationData(
     holidays: plan.holidays,
     restDays: plan.restDays,
     totalWords: VOCAB_TOTAL_WORDS,
+    mockRevisionDays: MOCK_REVISION_DAYS,
     revisionPlan: REVISION_PLAN.map((block) => ({
       days: block.days,
       subjectIds: block.subjects.flatMap((name) => {
@@ -312,7 +316,7 @@ export async function getWorkstationData(
     doneToday,
     lecturesDoneToday,
     dailyDoneToday: vocabDays.has(today),
-    vocabWordsDone: wordsOn(wordDays),
+    vocabWordsDone: VOCAB_WORDS_UNTICKED + wordsOn(wordDays),
     weeklyExamDays: daysOf("WEEKLY", true),
     mockDays: daysOf("MOCK", true),
     sideHoursDone: sideHours(() => true),
@@ -344,7 +348,7 @@ export async function getWorkstationData(
       doneToday: 0,
       lecturesDoneToday: 0,
       dailyDoneToday: false,
-      vocabWordsDone: wordsOn(wordDays.filter((d) => d !== today)),
+      vocabWordsDone: VOCAB_WORDS_UNTICKED + wordsOn(wordDays.filter((d) => d !== today)),
       weeklyExamDays: daysOf("WEEKLY", false),
       mockDays: daysOf("MOCK", false),
       sideHoursDone: sideHours((day) => day !== today),
@@ -392,7 +396,7 @@ export async function getWorkstationData(
     doneToday: 0,
     lecturesDoneToday: 0,
     dailyDoneToday: false,
-    vocabWordsDone: wordsOn(wordDays.filter(before)),
+    vocabWordsDone: VOCAB_WORDS_UNTICKED + wordsOn(wordDays.filter(before)),
     weeklyExamDays: finished.filter((e) => e.kind === "WEEKLY" && before(e.day)).map((e) => e.day),
     mockDays: finished.filter((e) => e.kind === "MOCK" && before(e.day)).map((e) => e.day),
     sideHoursDone: sideHours((day) => before(day)),
@@ -413,6 +417,7 @@ export async function getWorkstationData(
       phase: daysBetweenKeys(plan.startDay, day) < plan.learningDays ? "learning" : "revision",
       holiday: holidaySet.has(day),
       friday: weekdayOf(day) === FRIDAY,
+      thursday: weekdayOf(day) === THURSDAY,
     });
   const mainIds = new Set(mainLectures.map((t) => t.id));
   const doneMetrics = new Map<string, DayMetrics>();

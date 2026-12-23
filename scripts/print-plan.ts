@@ -13,9 +13,10 @@ import {
   VOCAB_TOTAL_WORDS,
 } from "@/lib/workstation/bcs-syllabus";
 import { EXAM_SPEC } from "@/lib/workstation/exam";
-import { FRIDAY } from "@/lib/workstation/routine";
+import { FRIDAY, THURSDAY } from "@/lib/workstation/routine";
 import {
-  MORE_WORDS_FROM,
+  SIDE_LECTURE_HOURS,
+  THREE_LECTURE_DAYS,
   TWO_LECTURE_DAYS,
   topicFinishDays,
   wordsFor,
@@ -178,6 +179,7 @@ async function main() {
           : "revision",
       holiday: holidays.has(day),
       friday: weekdayOf(day) === FRIDAY,
+      thursday: weekdayOf(day) === THURSDAY,
     });
   const studyText = (
     day: string,
@@ -544,10 +546,10 @@ async function main() {
     .map(([x, k]) => `${SHORT[x.name] ?? x.name} ${k}`)
     .join(
       ", ",
-    )}.<br>One a day from Saturday to Thursday, one on a Friday, two on each off day and on ${[...TWO_LECTURE_DAYS].map(fmt).join(", ")}, none on a rest day. The last lecture falls on <b>${lastLecture ? fmt(lastLecture) : "–"}</b>, ${spareText}.</td></tr>
-<tr><td>Math + Mental Ability</td><td>${mathSubject?.topics.length ?? 0} lectures of 6 hours, ${mathSubject?.topics.filter((t) => t.done).length ?? 0} done. Two hours a day, four on off days. Finished <b>${mathEnd ? fmt(mathEnd) : "–"}</b>.</td></tr>
+    )}.<br>One a day from Saturday to Wednesday, two on Thursdays, one on a Friday, two on each off day and on ${[...TWO_LECTURE_DAYS].map(fmt).join(", ")}, three on ${[...THREE_LECTURE_DAYS].map(fmt).join(", ")}, none on a rest day. The last lecture falls on <b>${lastLecture ? fmt(lastLecture) : "–"}</b>, ${spareText}.</td></tr>
+<tr><td>Math + Mental Ability</td><td>${mathSubject?.topics.length ?? 0} lectures of ${SIDE_LECTURE_HOURS} hours, ${mathSubject?.topics.filter((t) => t.done).length ?? 0} done. Two hours a day, one on Thursdays, four on off days, none on the three-lecture days. Finished <b>${mathEnd ? fmt(mathEnd) : "–"}</b>.</td></tr>
 ${changes ? `<tr><td>Changes, ${dm(today)}</td><td>${esc(changes)}</td></tr>` : ""}
-<tr><td>Vocabulary</td><td>${VOCAB_TOTAL_WORDS} words. Four a day (five from ${fmt(MORE_WORDS_FROM)}), five on Saturdays, none new on Fridays (revision only).${vocabEnd ? ` All words learned by <b>${fmt(vocabEnd)}</b>.` : ""}</td></tr>
+<tr><td>Vocabulary</td><td>${VOCAB_TOTAL_WORDS} words. Four new words every day from 24 Dec (before it, five on Saturdays and none on Fridays).${vocabEnd ? ` All words learned by <b>${fmt(vocabEnd)}</b>.` : ""}</td></tr>
 <tr><td>Off days</td><td>${plan.holidays.map(dm).join(", ") || "–"}</td></tr>
 <tr><td>Rest days</td><td>${plan.restDays.length > 0 ? `${plan.restDays.map(fmt).join(", ")}. No study at all: the plan moves on a day.` : "None. A rest day has no study at all and moves the plan on a day."}</td></tr>
 </table></section>
