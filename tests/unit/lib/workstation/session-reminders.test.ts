@@ -54,7 +54,7 @@ describe("session timetable", () => {
     ]);
   });
 
-  it("has Thursday's two lectures: both videos at the office, one Math hour, both books at home", () => {
+  it("has Thursday's two lectures: both videos at the office, both books at home, no Math", () => {
     expect(
       TIMETABLE.thursday
         .filter((x) => x.kind !== "exams")
@@ -63,9 +63,8 @@ describe("session timetable", () => {
       "9:00 am vocab",
       "9:30 am video0",
       "4:30 pm video1",
-      "6:30 pm math1",
-      "7:30 pm book0",
-      "9:25 pm book1",
+      "6:30 pm book0",
+      "8:50 pm book1",
       "5:20 am qbank",
     ]);
   });
@@ -140,7 +139,7 @@ describe("sessionMessage", () => {
 
   it("on Friday, the weekly exam or the subject final at its own time", () => {
     const friday = (items: TodayItem[]) =>
-      sessionMessage(session("friday", 18, 30), {
+      sessionMessage(session("friday", 18), {
         type: "friday",
         items,
         dailyExamsDue: [],
@@ -208,15 +207,14 @@ describe("printedTimetable", () => {
       "9:00–9:30 am | Vocabulary at the office | 30 min",
       "9:30–10:30 am | Lecture A video on the website, at the office, 1.25× speed | 1 h",
       "4:30–5:45 pm | Lecture B video on the website, at the office, 1.25× speed | 1 h 15",
-      "6:30–7:30 pm | Math practice | 1 h",
-      "7:30–9:15 pm | Lecture A book | 1 h 45",
-      "9:25–11:10 pm | Lecture B book | 1 h 45",
+      "6:30–8:40 pm | Lecture A book | 2 h 10",
+      "8:50–11:00 pm | Lecture B book | 2 h 10",
       "next day 5:20–8:20 am | Question bank, A and B | 3 h",
       "next day 8:30 am–11:00 pm | Daily exam, 20 questions | 15 min",
     ]);
   });
 
-  it("gives an off day two lectures and Friday one, with 6 h of weekly revision", () => {
+  it("gives an off day two lectures and Friday one, with 4 h of weekly revision and 3 of Math", () => {
     expect(rows("off").filter((r) => r.includes("Lecture"))).toEqual([
       "11:30 am–12:45 pm | Lecture A video | 1 h 15",
       "2:30–5:30 pm | Lecture A book | 3 h",
@@ -225,8 +223,10 @@ describe("printedTimetable", () => {
     ]);
     const friday = rows("friday");
     expect(friday.filter((r) => r.includes("Lecture"))).toHaveLength(2);
-    expect(friday).toContain("5:00–6:30 pm | Weekly revision (6 h in all) | 1 h 30");
-    expect(friday).toContain("6:30–7:00 pm | Weekly exam (a subject final takes 1 h) | 30 min");
+    expect(friday).toContain("4:00–6:00 pm | Weekly revision (4 h in all) | 2 h");
+    expect(friday).toContain("6:00–6:30 pm | Weekly exam (a subject final takes 1 h) | 30 min");
+    expect(friday).toContain("9:30–11:30 am | Math videos | 2 h");
+    expect(friday).toContain("10:00–11:00 pm | Math practice | 1 h");
     expect(friday.at(-1)).toBe("Sat 5:20–8:20 am | Question bank | 3 h");
   });
 });

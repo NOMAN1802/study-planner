@@ -313,7 +313,7 @@ async function main() {
     const notes: string[] = [];
     const exams: string[] = pendingDaily.length > 0 ? [`Daily · ${pendingDaily.join(", ")}`] : [];
     for (const i of d.items) {
-      if (i.kind === "weekly-revision") notes.push("Weekly revision, 6 h");
+      if (i.kind === "weekly-revision") notes.push("Weekly revision, 4 h");
       if (i.kind === "weekly-exam") exams.push("**Weekly exam");
       if (i.kind === "subject-revision") notes.push(`Revise ${short(i.subjectId)} for the final`);
       if (i.kind === "subject-final") exams.push(`**${short(i.subjectId)} final`);
@@ -547,7 +547,7 @@ async function main() {
     .join(
       ", ",
     )}.<br>One a day from Saturday to Wednesday, two on Thursdays, one on a Friday, two on each off day and on ${[...TWO_LECTURE_DAYS].map(fmt).join(", ")}, three on ${[...THREE_LECTURE_DAYS].map(fmt).join(", ")}, none on a rest day. The last lecture falls on <b>${lastLecture ? fmt(lastLecture) : "–"}</b>, ${spareText}.</td></tr>
-<tr><td>Math + Mental Ability</td><td>${mathSubject?.topics.length ?? 0} lectures of ${SIDE_LECTURE_HOURS} hours, ${mathSubject?.topics.filter((t) => t.done).length ?? 0} done. Two hours a day, one on Thursdays, four on off days, none on the three-lecture days. Finished <b>${mathEnd ? fmt(mathEnd) : "–"}</b>.</td></tr>
+<tr><td>Math + Mental Ability</td><td>${mathSubject?.topics.length ?? 0} lectures of ${SIDE_LECTURE_HOURS} hours, ${mathSubject?.topics.filter((t) => t.done).length ?? 0} done. Two hours a day, none on Thursdays, three on Fridays, four on off days, none on the three-lecture days. Finished <b>${mathEnd ? fmt(mathEnd) : "–"}</b>.</td></tr>
 ${changes ? `<tr><td>Changes, ${dm(today)}</td><td>${esc(changes)}</td></tr>` : ""}
 <tr><td>Vocabulary</td><td>${VOCAB_TOTAL_WORDS} words. Four new words every day from 24 Dec (before it, five on Saturdays and none on Fridays).${vocabEnd ? ` All words learned by <b>${fmt(vocabEnd)}</b>.` : ""}</td></tr>
 <tr><td>Off days</td><td>${plan.holidays.map(dm).join(", ") || "–"}</td></tr>

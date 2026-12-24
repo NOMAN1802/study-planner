@@ -7,7 +7,7 @@
  * in a 30-minute office session (no study cycles; wordsFor: 4 every day from
  * WORDS_EVERY_DAY_FROM), one lecture a day, two on Thursdays, holidays and
  * TWO_LECTURE_DAYS, three on THREE_LECTURE_DAYS (lecturesFor), with the rest of the study session spent on the question bank
- * of the day's lectures. Fridays also hold the weekly revision (6 h) + exam,
+ * of the day's lectures. Fridays also hold the weekly revision (4 h) + exam,
  * except on a holiday. Revision-only lectures (PlanTopic.revisionOnly) wait for
  * their subject's revision days.
  * A subject's final takes no day of its own: it replaces the weekly exam on
@@ -38,14 +38,14 @@ export const DAILY_CYCLES = 0;
 /** Length of the daily vocabulary session, done at the office. */
 export const VOCAB_MINUTES = 30;
 /** Weekly revision on a Friday: the whole week's lectures. */
-export const WEEKLY_REVISION_CYCLES = 6;
+export const WEEKLY_REVISION_CYCLES = 4;
 export const WEEKLY_EXAM_CYCLES = 1;
 export const FINAL_REVISION_CYCLES = 2;
 export const FINAL_EXAM_CYCLES = 1;
 export const MOCK_CYCLES = 3;
 /** Lectures Saturday–Thursday, however long each lecture is. */
 export const DAILY_LECTURES = 1;
-/** Lectures on a Friday: one, keeping 6 hours for the weekly revision and the exam. */
+/** Lectures on a Friday: one, keeping 4 hours for the weekly revision and the exam. */
 export const FRIDAY_LECTURES = 1;
 /** Holidays (a Friday one too): two lectures and no weekly exam. */
 export const HOLIDAY_LECTURES = 2;
@@ -105,8 +105,10 @@ export const SIDE_DAY_HOURS = 2;
 export const SIDE_HOLIDAY_HOURS = 4;
 /** Of those, hours studied at the office on office days (no study cycles). */
 export const SIDE_OFFICE_HOURS = 1;
-/** Side-track hours on a Thursday (office day with an extra lecture): the office hour only. */
-export const SIDE_THURSDAY_HOURS = 1;
+/** Side-track hours on a Thursday (office day with an extra lecture): none, the evening is for the two books. */
+export const SIDE_THURSDAY_HOURS = 0;
+/** Side-track hours on a Friday: Thursday's hour moves here (2 in the morning, 1 at night). */
+export const SIDE_FRIDAY_HOURS = 3;
 /** Side-track hours a day once the other subjects' lectures are done. */
 export const SIDE_FULL_DAY_HOURS = SIDE_LECTURE_HOURS;
 /** Revision days give each subject a block of this many cycles before rotating. */
@@ -483,7 +485,9 @@ export function buildSchedule(input: ScheduleInput): Schedule {
               ? SIDE_HOLIDAY_HOURS
               : weekday === THURSDAY
                 ? SIDE_THURSDAY_HOURS
-                : SIDE_DAY_HOURS;
+                : weekday === FRIDAY
+                  ? SIDE_FRIDAY_HOURS
+                  : SIDE_DAY_HOURS;
       let office = weekday !== FRIDAY && !holiday ? SIDE_OFFICE_HOURS : 0;
       while (hours > 0 && side.length > 0) {
         const atOffice = office > 0;

@@ -115,15 +115,15 @@ describe("buildSchedule", () => {
     expect(s.subjects.find((p) => p.subjectId === "ban")?.status).toBe("upcoming");
   });
 
-  it("holds 1 lecture, 6 hours of weekly revision and the weekly exam every Friday", () => {
+  it("holds 1 lecture, 4 hours of weekly revision and the weekly exam every Friday", () => {
     const s = buildSchedule(input({ subjects: [subject("eng", 60)] }));
-    // 16 cycles = 1 lecture + weekly revision 6 + exam 1 + 7 question bank, every Friday.
+    // 16 cycles = 1 lecture + weekly revision 4 + exam 1 + 9 question bank, every Friday.
     for (const friday of ["2026-11-27", "2026-12-04", "2026-12-11"]) {
       expect(kinds(s, friday), friday).toEqual([
-        "weekly-revision:6",
+        "weekly-revision:4",
         "weekly-exam:1",
         "topic:2",
-        "revision:7",
+        "revision:9",
       ]);
     }
     expect(FRIDAY_LECTURES).toBe(1);
@@ -389,18 +389,21 @@ describe("buildSchedule", () => {
       expect(lectures, d.day).toBe(want);
     }
     expect(topicsOn(s, "2026-12-24")).toEqual(["s0-10", "s0-11"]); // Grammar 1, 2
-    // Math: 2 hours a day (Fridays too), 4 on holidays, 1 on Thursdays, none on
+    // Math: 2 hours a day, 3 on Fridays, 4 on holidays, none on Thursdays or
     // the three-lecture days; its last lecture during the Eid break.
     const mathHours = (day: string) =>
       s.days.find((d) => d.day === day)!.items.filter((i) => i.kind === "side").length;
     expect(mathHours("2026-12-24")).toBe(4);
-    expect(mathHours("2026-12-25")).toBe(2);
+    expect(mathHours("2026-12-25")).toBe(3);
     expect(mathHours("2026-12-26")).toBe(2);
-    expect(mathHours("2026-12-31")).toBe(1);
+    expect(mathHours("2026-12-31")).toBe(0);
+    expect(mathHours("2027-01-01")).toBe(3);
+    expect(mathHours("2027-01-15")).toBe(3); // a two-lecture Friday too
     expect(mathHours("2027-03-07")).toBe(0);
     const mathDays = s.days.filter((d) => d.items.some((i) => i.kind === "side"));
-    // 9 Mar in syllabus order (the live plan, its lectures reordered, ends 10 Mar).
-    expect(mathDays.at(-1)?.day).toBe("2027-03-09");
+    // 6 Mar in syllabus order, before the Eid days without Math (the live plan,
+    // its lectures reordered, ends 10 Mar).
+    expect(mathDays.at(-1)?.day).toBe("2027-03-06");
     // Spelling and the Bangla question-solving sessions wait for their revision days.
     const titleOf = (topicId: string) =>
       subjects.flatMap((x) => x.topics).find((t) => t.id === topicId)!.title;
@@ -488,10 +491,10 @@ describe("daily lecture limit", () => {
     base.subjects[0].topics[0].spentCycles = 1;
     const s = buildSchedule(base);
     expect(kinds(s, "2026-11-27")).toEqual([
-      "weekly-revision:6",
+      "weekly-revision:4",
       "weekly-exam:1",
       "topic:1",
-      "revision:8",
+      "revision:10",
     ]);
   });
 
@@ -731,16 +734,15 @@ describe("side track (Math)", () => {
     expect(day.items.reduce((n, i) => n + i.cycles, 0)).toBe(day.capacity);
   });
 
-  it("takes only the office hour on Thursday, the evening going to the second lecture", () => {
+  it("takes no Math on Thursday, the evening going to the two lecture books", () => {
     const s = buildSchedule(withMath());
-    // Thu 26 Nov: Sat–Wed took 10 hours (lectures 1 and 2).
-    expect(side(s, "2026-11-26")).toEqual(["math-3#1@office:0"]);
+    expect(side(s, "2026-11-26")).toEqual([]);
   });
 
-  it("studies both hours at home on Fridays", () => {
+  it("studies 3 hours at home on Fridays, Thursday's hour among them", () => {
     const s = buildSchedule(withMath());
-    // Fri 27 Nov: Sat–Thu took 11 hours.
-    expect(side(s, "2026-11-27")).toEqual(["math-3#2:1", "math-3#3:1"]);
+    // Fri 27 Nov: Sat–Wed took 10 hours (lectures 1 and 2).
+    expect(side(s, "2026-11-27")).toEqual(["math-3#1:1", "math-3#2:1", "math-3#3:1"]);
   });
 
   it("moves to the next lecture after 5 hours, mid-day if need be", () => {

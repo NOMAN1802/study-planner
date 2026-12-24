@@ -67,16 +67,16 @@ export const TIMETABLE: Record<DayType, readonly Session[]> = {
     s(t(20, 45), t(23), "book", { lecture: 0 }),
     QBANK,
   ],
-  // Office day with the extra lecture: both videos at the office, one Math
-  // hour; both lecture books in the evening, their question banks on Friday morning.
+  // Office day with the extra lecture: both videos at the office, no Math (its
+  // hour is on Friday); the two lecture books in the evening, their question
+  // banks on Friday morning.
   thursday: [
     EXAMS,
     s(t(9), t(9, 30), "vocab"),
     s(t(9, 30), t(10, 30), "video", { lecture: 0 }),
     s(t(16, 30), t(17, 45), "video", { lecture: 1 }),
-    s(t(18, 30), t(19, 30), "math", { hours: 1 }),
-    s(t(19, 30), t(21, 15), "book", { lecture: 0 }),
-    s(t(21, 25), t(23, 10), "book", { lecture: 1 }),
+    s(t(18, 30), t(20, 40), "book", { lecture: 0 }),
+    s(t(20, 50), t(23), "book", { lecture: 1 }),
     QBANK,
   ],
   off: [
@@ -91,15 +91,15 @@ export const TIMETABLE: Record<DayType, readonly Session[]> = {
     s(t(21, 50), t(22, 50), "math", { hours: 1 }),
     QBANK,
   ],
+  // Three Math hours (Thursday's moved here), 4 h of weekly revision.
   friday: [
     EXAMS,
     s(t(9), t(9, 30), "vocab"),
-    s(t(9, 30), t(10, 30), "math", { hours: 1 }),
-    s(t(10, 30), t(11, 45), "video", { lecture: 0 }),
-    s(t(11, 45), t(13, 15), "weekly-revision"),
-    s(t(14), t(17), "weekly-revision"),
-    s(t(17), t(18, 30), "weekly-revision"),
-    s(t(18, 30), t(19), "weekly-exam"),
+    s(t(9, 30), t(11, 30), "math", { hours: 2 }),
+    s(t(11, 30), t(12, 45), "video", { lecture: 0 }),
+    s(t(14), t(16), "weekly-revision"),
+    s(t(16), t(18), "weekly-revision"),
+    s(t(18), t(18, 30), "weekly-exam"),
     s(t(19), t(22), "book", { lecture: 0 }),
     s(t(22), t(23), "math", { hours: 1 }),
     QBANK,
