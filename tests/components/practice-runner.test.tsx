@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { PracticeRunner, type PracticeQuestion } from "@/components/workstation/practice-runner";
 
 const questions: PracticeQuestion[] = [
@@ -52,5 +52,25 @@ describe("PracticeRunner", () => {
     expect(
       within(summary).getByRole("link", { name: "New questions, same topics" }),
     ).toHaveAttribute("href", "/work-station/practice?n=10");
+  });
+
+  it("records each answer in an archive and reports one that was not saved", async () => {
+    const onAnswer = vi
+      .fn<(id: string, chosen: number) => Promise<{ error?: string }>>()
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce({ error: "Not saved" });
+    render(
+      <PracticeRunner questions={questions} again="/work-station/mistakes" onAnswer={onAnswer} />,
+    );
+    const [first, second] = screen.getAllByTestId("practice-question");
+    fireEvent.click(within(first).getByRole("button", { name: /Right one/ }));
+    expect(onAnswer).toHaveBeenCalledWith("p1", 0);
+    fireEvent.click(within(second).getByRole("button", { name: /x1/ }));
+    expect(onAnswer).toHaveBeenLastCalledWith("p2", 0);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Not saved");
+    expect(screen.getByRole("link", { name: "Reload the list" })).toHaveAttribute(
+      "href",
+      "/work-station/mistakes",
+    );
   });
 });

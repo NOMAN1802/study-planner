@@ -62,9 +62,9 @@ export function lecturesFor(weekday: number, holiday = false): number {
   if (weekday === THURSDAY) return THURSDAY_LECTURES;
   return weekday === FRIDAY ? FRIDAY_LECTURES : DAILY_LECTURES;
 }
-/** New vocabulary words a day from FIVE_WORDS_FROM (user, 29 Dec 2026): all 420 by 16 Mar 2027. */
-export const WORDS_PER_DAY = 5;
-export const FIVE_WORDS_FROM = "2026-12-30";
+/** New vocabulary words a day from P2A_WORDS_FROM: the P2A list, in place of the video course's. */
+export const WORDS_PER_DAY = 7;
+export const P2A_WORDS_FROM = "2026-12-30";
 /** New words a day before that. */
 export const WORDS_PER_DAY_BEFORE = 4;
 /** New words on Saturday before WORDS_EVERY_DAY_FROM, making up for Friday. */
@@ -76,11 +76,11 @@ export const WORDS_PER_VOCAB_LECTURE = 48;
 export const WORDS_EVERY_DAY_FROM = "2026-12-24";
 
 /**
- * New vocabulary words on a day: WORDS_PER_DAY from FIVE_WORDS_FROM; before
+ * New vocabulary words on a day: WORDS_PER_DAY from P2A_WORDS_FROM; before
  * it 4, and before WORDS_EVERY_DAY_FROM none on Friday and more on Saturday.
  */
 export function wordsFor(weekday: number, day?: string): number {
-  if (!day || day >= FIVE_WORDS_FROM) return WORDS_PER_DAY;
+  if (!day || day >= P2A_WORDS_FROM) return WORDS_PER_DAY;
   if (day >= WORDS_EVERY_DAY_FROM) return WORDS_PER_DAY_BEFORE;
   if (weekday === FRIDAY) return 0;
   if (weekday === SATURDAY) return SATURDAY_WORDS;
@@ -114,6 +114,10 @@ export type PlanTopic = {
   spentCycles: number;
   /** Studied on the subject's revision days, not in the lecture order. */
   revisionOnly?: boolean;
+  /** Studied before the plan and only read again (dated plan): never planned as a lecture. */
+  reread?: boolean;
+  /** Questions in the bank for it (dated plan: the mornings' question bank). */
+  questions?: number;
 };
 
 export type PlanSubject = {
@@ -138,7 +142,44 @@ export type PlanBlock = {
   cycles?: number;
 };
 
+/**
+ * A plan laid out by date (the 52nd BCS plan). It replaces the weekly rules:
+ * lectures are never split, Math takes the same hours every night, and each
+ * day carries its বিরচন target, its words and its share of the question bank.
+ */
+export type DatedPlan = {
+  /** Nothing new is planned before this day. */
+  from: string;
+  /** Lectures on days that differ from the weekday rule. */
+  lectureCounts: Readonly<Record<string, number>>;
+  /** Side-track (Math) hours, every day; `sidePractice` once its lectures are done. */
+  sideHours: number;
+  sidePractice: string;
+  /** Side-track hours already ticked today. */
+  sideHoursToday?: number;
+  /** The day's বিরচন target. */
+  drills: Readonly<Record<string, string>>;
+  words: { perDay: number; again: Readonly<Record<string, string>> };
+  /**
+   * The question bank of a day's lectures is solved the next morning: at most
+   * `perLecture` questions each and `cap` a morning, the rest moving on.
+   */
+  bank: {
+    perLecture: number;
+    cap: (morning: string, friday: boolean) => number;
+    /** The morning before the first lecture. */
+    opening: string;
+    /** Lectures finished since `from`, today included, by study day. */
+    studied: readonly { day: string; topicId: string }[];
+  };
+  /** After a Friday's mock. */
+  solveMock: string;
+  /** A lecture to read again on a day. */
+  reading: Readonly<Record<string, string>>;
+};
+
 export type ScheduleInput = {
+  dated?: DatedPlan;
   startDay: string;
   learningDays: number;
   revisionDays: number;
@@ -199,6 +240,8 @@ export type ItemKind =
   | "topic"
   | "side"
   | "daily"
+  | "drill"
+  | "reading"
   | "weekly-revision"
   | "weekly-exam"
   | "subject-revision"
@@ -215,6 +258,10 @@ export type PlanItem = {
   /** Side-track hour: which hour of the lecture (1-based), and whether it is at the office. */
   hour?: number;
   atOffice?: boolean;
+  /** Question bank: the questions to solve, when not all of the lecture's. */
+  range?: { from: number; to: number };
+  /** New vocabulary words. */
+  words?: number;
 };
 
 export type Phase = "learning" | "revision" | "overflow";
@@ -269,7 +316,7 @@ function learningQueue(
   for (const s of subjects) {
     if (s.isDaily || s.sideTrack) continue;
     for (const t of s.topics) {
-      if (t.done || inRevision(t, s.id, revisionSubjects)) continue;
+      if (t.done || t.reread || inRevision(t, s.id, revisionSubjects)) continue;
       queue.push({
         learning: true,
         kind: "topic",
@@ -312,7 +359,11 @@ function finalWork(s: PlanSubject): Work[] {
 type SideWork = { subjectId: string; topicId: string; title: string; hoursDone: number };
 
 /** The side-track lectures still to study, in order, with the hours already spent. */
-function sideQueue(subjects: readonly PlanSubject[], hoursDone: ScheduleInput["sideHoursDone"]) {
+function sideQueue(
+  subjects: readonly PlanSubject[],
+  hoursDone: ScheduleInput["sideHoursDone"],
+  lectureOrder?: readonly string[],
+) {
   const queue: SideWork[] = [];
   for (const s of subjects) {
     if (!s.sideTrack || s.isDaily) continue;
@@ -322,7 +373,34 @@ function sideQueue(subjects: readonly PlanSubject[], hoursDone: ScheduleInput["s
       queue.push({ subjectId: s.id, topicId: t.id, title: t.title, hoursDone: spent });
     }
   }
+  if (lectureOrder) {
+    // A lecture that is not listed keeps its place before the listed ones.
+    const place = new Map(lectureOrder.map((title, i) => [title, i]));
+    queue.sort((a, b) => (place.get(a.title) ?? -1) - (place.get(b.title) ?? -1));
+  }
   return queue;
+}
+
+type BankWork = { topicId: string; subjectId: string; title: string; from: number; to: number };
+/** A piece of a lecture's bank smaller than this is not split off. */
+const BANK_MIN_PIECE = 25;
+
+/** Takes one morning's questions off the queue (see DatedPlan.bank). */
+function bankMorning(queue: BankWork[], cap: number): BankWork[] {
+  const out: BankWork[] = [];
+  let room = cap;
+  while (queue.length > 0 && room > 0) {
+    const head = queue[0];
+    const left = head.to - head.from + 1;
+    let n = Math.min(left, room);
+    if (left > n && left - n < BANK_MIN_PIECE) n = left;
+    if (n < BANK_MIN_PIECE && left > BANK_MIN_PIECE) break;
+    out.push({ ...head, to: head.from + n - 1 });
+    head.from += n;
+    room -= n;
+    if (head.from > head.to) queue.shift();
+  }
+  return out;
 }
 
 /**
@@ -337,12 +415,14 @@ function dailyTopicFor(subject: PlanSubject | undefined, word: number) {
 
 const RANK: Record<ItemKind, number> = {
   daily: 0,
+  drill: 0,
+  reading: 7.5,
   side: 8,
   "subject-revision": 2,
   "subject-final": 3,
   "weekly-revision": 4,
   "weekly-exam": 5,
-  mock: 6,
+  mock: 3.5,
   topic: 7,
   revision: 9,
 };
@@ -420,7 +500,26 @@ export function buildSchedule(input: ScheduleInput): Schedule {
       revisionLectures.set(s.id, list);
     }
   }
-  const side = sideQueue(subjects, input.sideHoursDone);
+  const side = sideQueue(subjects, input.sideHoursDone, input.dated && input.lectureOrder);
+  const dated = input.dated;
+  const sideSubject = subjects.find((s) => s.sideTrack && !s.isDaily);
+  // The question bank still open, from the lectures finished before today.
+  const topicOf = new Map(subjects.flatMap((s) => s.topics.map((t) => [t.id, { s, t }] as const)));
+  const bankQueue: BankWork[] = [];
+  const addBank = (topicId: string) => {
+    const found = topicOf.get(topicId);
+    const n = Math.min(dated?.bank.perLecture ?? 0, found?.t.questions ?? 0);
+    if (!found || n === 0) return;
+    bankQueue.push({ topicId, subjectId: found.s.id, title: found.t.title, from: 1, to: n });
+  };
+  const bankOf = (day: string, planned: readonly string[]) => {
+    if (!dated) return [];
+    const studied = dated.bank.studied.filter((x) => x.day === day).map((x) => x.topicId);
+    for (const id of new Set([...studied, ...planned])) addBank(id);
+    const morning = addDays(day, 1);
+    return bankMorning(bankQueue, dated.bank.cap(morning, weekdayOf(morning) === FRIDAY));
+  };
+  if (dated) for (let d = dated.from; d < from; d = addDays(d, 1)) bankOf(d, []);
   // Finals (revision + exam) waiting for their day; side-track finals wait for
   // the subject's revision days.
   const pendingFinals: Work[] = subjects
@@ -456,6 +555,16 @@ export function buildSchedule(input: ScheduleInput): Schedule {
       continue;
     }
 
+    // Before a dated plan starts: only the first morning's question bank.
+    if (dated && day < dated.from) {
+      const items: PlanItem[] =
+        addDays(day, 1) === dated.from
+          ? [{ kind: "revision", cycles: 0, label: dated.bank.opening }]
+          : [];
+      days.push({ day, phase, index, capacity: 0, items });
+      continue;
+    }
+
     const weekday = weekdayOf(day);
     const holiday = holidays.has(day);
     // A regular Friday (not a holiday): the weekly exam, or a subject final instead.
@@ -478,7 +587,25 @@ export function buildSchedule(input: ScheduleInput): Schedule {
     // Daily subject (vocabulary) first, every day of the plan: new words
     // (wordsFor) in a 30-minute office session, so it takes no study cycles.
     // Fridays, and every day once all the words are learned, are for revising them.
-    if (daily && !(isToday && input.dailyDoneToday)) {
+    const drill = dated?.drills[day];
+    if (drill) items.push({ kind: "drill", cycles: 0, label: `বিরচন: ${drill}` });
+    if (dated && daily && !(isToday && input.dailyDoneToday)) {
+      const count = Math.min(dated.words.perDay, Math.max(0, totalWords - words));
+      const again = dated.words.again[day];
+      items.push({
+        kind: "daily",
+        cycles: DAILY_CYCLES,
+        label:
+          count > 1
+            ? `Words ${words + 1}–${words + count} · P2A vocabulary`
+            : count === 1
+              ? `Word ${words + 1} · P2A vocabulary`
+              : `Words again: ${again ?? "the ones you marked"} · P2A vocabulary`,
+        subjectId: daily.id,
+        words: count,
+      });
+      words += count;
+    } else if (daily && !(isToday && input.dailyDoneToday)) {
       const count = Math.min(wordsFor(weekday, day), Math.max(0, totalWords - words));
       const first = words + 1;
       const topic = dailyTopicFor(daily, count > 0 ? first : Math.max(1, words));
@@ -491,6 +618,7 @@ export function buildSchedule(input: ScheduleInput): Schedule {
             : `Vocabulary revision · ${topic ? topic.title : daily.name}`,
         subjectId: daily.id,
         topicId: topic?.id,
+        words: count,
       });
       words += count;
     }
@@ -499,9 +627,20 @@ export function buildSchedule(input: ScheduleInput): Schedule {
     // the routine; double on holidays; a whole lecture a day once the other
     // lectures are done.
     const sideItems: PlanItem[] = [];
+    const sideDue = dated ? dated.sideHours - (isToday ? (dated.sideHoursToday ?? 0) : 0) : 0;
+    if (dated && phase === "learning" && side.length === 0 && sideSubject && sideDue > 0) {
+      sideItems.push({
+        kind: "side",
+        cycles: Math.min(sideDue, free),
+        label: dated.sidePractice,
+        subjectId: sideSubject.id,
+      });
+      free = Math.max(0, free - sideDue);
+    }
     if (side.length > 0) {
-      let hours =
-        queue.length === 0
+      let hours = dated
+        ? sideDue
+        : queue.length === 0
           ? SIDE_FULL_DAY_HOURS
           : holiday
             ? SIDE_HOLIDAY_HOURS
@@ -510,10 +649,10 @@ export function buildSchedule(input: ScheduleInput): Schedule {
               : weekday === FRIDAY
                 ? SIDE_FRIDAY_HOURS
                 : SIDE_DAY_HOURS;
-      let office = weekday !== FRIDAY && !holiday ? SIDE_OFFICE_HOURS : 0;
+      let office = !dated && weekday !== FRIDAY && !holiday ? SIDE_OFFICE_HOURS : 0;
       while (hours > 0 && side.length > 0) {
         const atOffice = office > 0;
-        if (!atOffice && free <= 0) break;
+        if (!atOffice && free <= 0 && !dated) break;
         const head = side[0];
         head.hoursDone += 1;
         (atOffice ? items : sideItems).push({
@@ -526,7 +665,7 @@ export function buildSchedule(input: ScheduleInput): Schedule {
           atOffice,
         });
         if (atOffice) office -= 1;
-        else free -= 1;
+        else free = Math.max(0, free - 1);
         hours -= 1;
         if (head.hoursDone >= SIDE_LECTURE_HOURS) side.shift();
       }
@@ -580,14 +719,21 @@ export function buildSchedule(input: ScheduleInput): Schedule {
 
     // Lectures: always first in line, even after the learning phase (overflow).
     // The cap counts lectures, not cycles: a lecture with little left still counts as one.
-    const lectureCap = lecturesFor(weekday, holiday);
+    const lectureCap = dated?.lectureCounts[day] ?? lecturesFor(weekday, holiday);
     const doneLectures = isToday ? (input.lecturesDoneToday ?? 0) : 0;
     let lectureLeft = Math.max(0, lectureCap - doneLectures);
     let lecturedOn: string | undefined;
     const lectured: string[] = [];
-    while (free > 0 && lectureLeft > 0 && queue.length > 0) {
+    const lecturedIds: string[] = [];
+    while ((free > 0 || dated) && lectureLeft > 0 && queue.length > 0) {
       const head = queue[0];
-      const used = take(head);
+      if (dated) {
+        // A lecture is one day's work: never split over days.
+        items.push({ ...head });
+        free = Math.max(0, free - head.cycles);
+        if (head.topicId) lecturedIds.push(head.topicId);
+      }
+      const used = dated ? head.cycles : take(head);
       lectureLeft -= 1;
       lecturedOn = head.subjectId;
       lectured.push(head.label);
@@ -600,6 +746,8 @@ export function buildSchedule(input: ScheduleInput): Schedule {
 
     free += reserve;
     for (const w of finalsToday) {
+      // A dated plan's revision block is the subject's revision.
+      if (dated && w.kind === "subject-revision") continue;
       if (take(w) > 0 && phase !== "revision") projectedLearningEnd = day;
     }
     if (fridayReserve > 0) {
@@ -609,9 +757,11 @@ export function buildSchedule(input: ScheduleInput): Schedule {
         cycles: fridayMock
           ? WEEKLY_REVISION_CYCLES + WEEKLY_EXAM_CYCLES - MOCK_CYCLES
           : WEEKLY_REVISION_CYCLES,
-        label: `Weekly revision: this week's lectures${
-          input.fridayReview?.[day] ? `, ${input.fridayReview[day]}, current affairs` : ""
-        }`,
+        label:
+          dated?.solveMock ??
+          `Weekly revision: this week's lectures${
+            input.fridayReview?.[day] ? `, ${input.fridayReview[day]}, current affairs` : ""
+          }`,
       });
       take(
         fridayMock
@@ -620,14 +770,32 @@ export function buildSchedule(input: ScheduleInput): Schedule {
       );
     }
     if (mockReserve > 0) {
-      take({ kind: "mock", cycles: MOCK_CYCLES, label: "Full mock test (150 questions, 90 min)" });
+      take({
+        kind: "mock",
+        cycles: MOCK_CYCLES,
+        label: input.fridayMocks?.[day]?.label ?? "Full mock test (150 questions, 90 min)",
+      });
+    }
+    const reading = dated?.reading[day];
+    if (reading) items.push({ kind: "reading", cycles: 0, label: `Read again: ${reading}` });
+    for (const b of bankOf(day, lecturedIds)) {
+      const all = topicOf.get(b.topicId)?.t.questions ?? 0;
+      const whole = b.from === 1 && b.to === all;
+      items.push({
+        kind: "revision",
+        cycles: items.some((i) => i.kind === "revision") ? 0 : Math.min(2, Math.max(1, free)),
+        label: `Question bank: ${b.title} (${whole ? `${all} questions` : `${b.from}–${b.to}`})`,
+        subjectId: b.subjectId,
+        topicId: b.topicId,
+        ...(whole ? {} : { range: { from: b.from, to: b.to } }),
+      });
     }
 
     // The rest of a lecture day's session: the question bank on the day's
     // lectures, the next morning (the workflow: video at the office → lecture
     // book in the evening → question bank next morning → daily exam).
     const reviseId = lecturedOn ?? queue[0]?.subjectId;
-    if (phase !== "revision" && queue.length > 0 && reviseId && free > 0) {
+    if (!dated && phase !== "revision" && queue.length > 0 && reviseId && free > 0) {
       take({
         kind: "revision",
         cycles: free,
@@ -674,7 +842,10 @@ export function buildSchedule(input: ScheduleInput): Schedule {
     }
 
     // Revision phase (or learning finished early): rotate through subjects in blocks.
-    if ((phase === "revision" || queue.length === 0) && study.length > 0) {
+    if (
+      (phase === "revision" || (queue.length === 0 && !(dated && phase === "learning"))) &&
+      study.length > 0
+    ) {
       while (free > 0) {
         const s = study[revisionTurn % study.length];
         revisionTurn += 1;
@@ -738,7 +909,7 @@ function projectSubjects(
     .filter((s) => !s.isDaily)
     .map((s): SubjectProjection => {
       const doneTopics = s.topics.filter((t) => t.done).length;
-      const finished = (s.finalDone || s.sideTrack) && doneTopics === s.topics.length;
+      const finished = (s.finalDone || s.sideTrack) && s.topics.every((t) => t.done || t.reread);
       let status: SubjectProjection["status"] = "upcoming";
       if (finished) status = "done";
       // A side track runs alongside the subject order: always current until done.

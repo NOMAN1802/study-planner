@@ -4,20 +4,28 @@ import { prisma } from "@/lib/prisma";
 import {
   EXAM_SPEC,
   MOCK_SPEC,
-  dailyExamDue,
+  dailyExamDueDay,
   deadlineOf,
   examStats,
+  archivedQuestions,
   parseRecords,
+  pickMockShare,
   pickQuestions,
   questionHistory,
   type AnswerRecord,
+  type ArchiveKind,
   type ExamStats,
   type LectureRef,
   type MockSize,
   type QuestionInfo,
   type TakenExamKind,
 } from "@/lib/workstation/exam";
-import { MOCK_SUBJECTS, inExam } from "@/lib/workstation/bcs-52-plan";
+import {
+  FULL_SYLLABUS_MOCKS_FROM,
+  MOCK_SUBJECTS,
+  inExam,
+  isReread,
+} from "@/lib/workstation/bcs-52-plan";
 import { expandQuestionSources, questionCount } from "@/lib/workstation/question-sources";
 import { localNow, studyDayKeyOf } from "@/lib/workstation/routine";
 import type { ExamKind } from "@/schemas/workstation";
@@ -25,13 +33,14 @@ import type { ExamKind } from "@/schemas/workstation";
 /** Questions visible to a user: the shared bank plus any of their own. */
 const visibleTo = (userId: string) => ({ OR: [{ ownerId: null }, { ownerId: userId }] });
 
-/** The current study day, the one before and the week, in the user's timezone. */
+/** The current study day, the two before and the week, in the user's timezone. */
 export function examScope(user: CurrentUser, at = new Date()) {
   const today = localNow(at, user.timezone).dayKey;
   const weekStart = startOfWeekKey(today, user.weekStartsOn);
   return {
     today,
     yesterday: addDays(today, -1),
+    dayBefore: addDays(today, -2),
     week: Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)),
   };
 }
@@ -75,7 +84,7 @@ export type TopicChoice = {
   questions: number;
   done: boolean;
   doneToday: boolean;
-  /** Finished in this study day or the one before, with no daily exam yet (see dailyExamDue). */
+  /** One of the lectures the next daily exam is about (see dailyExamDueDay). */
   dailyDue: boolean;
   doneThisWeek: boolean;
 };
@@ -92,6 +101,8 @@ export type FinalChoice = {
 export type ExamChoices = {
   topics: TopicChoice[];
   finals: FinalChoice[];
+  /** Last study day the due daily exam can be taken in (until bedtime), if one is due. */
+  dailyClosesOn: string | null;
   /** Question-bank size, all subjects. */
   bankSize: number;
   inProgress: { id: string; kind: ExamKind; deadline: string } | null;
@@ -118,7 +129,11 @@ export async function getExamChoices(
       select: { id: true, kind: true, startedAt: true, durationSec: true },
     }),
     prisma.studyExam.findMany({
-      where: { planId, kind: "DAILY", day: { in: [scope.today, scope.yesterday] } },
+      where: {
+        planId,
+        kind: "DAILY",
+        day: { in: [scope.today, scope.yesterday, scope.dayBefore] },
+      },
       select: { day: true },
     }),
   ]);
@@ -126,6 +141,12 @@ export async function getExamChoices(
   const perLecture = new Map(counts.map((c) => [keyOf(c), c._count._all]));
   // Lectures that borrow another lecture's questions count those (finals do not, to avoid doubling).
   const countOf = (l: LectureRef) => perLecture.get(keyOf(l)) ?? 0;
+
+  const dueDay = dailyExamDueDay(
+    topics.filter((t) => questionCount(t, countOf) > 0).map((t) => t.doneDay),
+    scope,
+    dailyExamDays,
+  );
 
   const finals = new Map<string, FinalChoice>();
   for (const t of topics) {
@@ -153,9 +174,10 @@ export async function getExamChoices(
         questions: questionCount(t, countOf),
         done: t.doneDay !== null,
         doneToday: t.doneDay === scope.today,
-        dailyDue: dailyExamDue(t.doneDay, scope, dailyExamDays),
+        dailyDue: dueDay !== null && t.doneDay === dueDay,
         doneThisWeek: t.doneDay !== null && week.has(t.doneDay),
       })),
+    dailyClosesOn: dueDay && addDays(dueDay, 2),
     finals: [...finals.values()],
     bankSize: counts.reduce((n, c) => n + c._count._all, 0),
     inProgress:
@@ -223,42 +245,107 @@ export async function pickExamQuestions(
 
 /**
  * The question ids of a mock test, subject by subject like the real paper, each
- * with an equal share: from the lectures done so far, or from every lecture of
- * a subject while those have too few questions.
+ * with an equal share. A weekly mock is mostly about the lectures finished
+ * since last Friday; from FULL_SYLLABUS_MOCKS_FROM on, about every lecture done.
  */
 export async function pickMockQuestions(
   user: CurrentUser,
   planId: string,
   size: MockSize,
+  at = new Date(),
 ): Promise<string[]> {
   const share = MOCK_SPEC[size].questions / MOCK_SUBJECTS.length;
+  const { today } = examScope(user, at);
+  const since = addDays(today, -7);
   const topics = await planTopics(planId, user.timezone);
   const pools = await Promise.all(
     MOCK_SUBJECTS.map(async (subject) => {
       const all = topics.filter((t) => t.subject === subject);
-      const done = await poolFor(
-        user.id,
-        all.filter((t) => t.doneDay !== null),
-      );
-      return done.length >= share ? done : poolFor(user.id, all);
+      const isWeek = (t: PlanTopic) =>
+        today < FULL_SYLLABUS_MOCKS_FROM && t.doneDay !== null && t.doneDay >= since;
+      const isDone = (t: PlanTopic) => t.doneDay !== null || isReread(t.lecture);
+      const [week, earlier, whole] = await Promise.all([
+        poolFor(user.id, all.filter(isWeek)),
+        poolFor(
+          user.id,
+          all.filter((t) => isDone(t) && !isWeek(t)),
+        ),
+        poolFor(user.id, all),
+      ]);
+      return { week, earlier, whole };
     }),
   );
   const past = await prisma.studyExam.findMany({
     where: { planId, submittedAt: { not: null } },
     select: { submittedAt: true, questions: true },
   });
-  const answers = new Map(pools.flat().map((q) => [q.id, q.answer]));
+  const answers = new Map(pools.flatMap((p) => p.whole).map((q) => [q.id, q.answer]));
   const history = questionHistory(
     past.map((e) => ({ submittedAt: e.submittedAt, records: parseRecords(e.questions) ?? [] })),
     (id) => answers.get(id),
   );
-  return pools.flatMap((pool) =>
-    pickQuestions(
-      pool.map((q) => q.id),
+  const ids = (list: readonly { id: string }[]) => list.map((q) => q.id);
+  return pools.flatMap((p) =>
+    pickMockShare(
+      { week: ids(p.week), earlier: ids(p.earlier), all: ids(p.whole) },
       history,
       share,
     ),
   );
+}
+
+/** StudyCheck key of an archived question answered correctly in the archive. */
+export const clearedKey = (questionId: string) => `cleared:${questionId}`;
+
+export type ArchivedQuestion = ExamQuestion & { subject: string; answer: number };
+
+/** Both archives, newest first, with the answers: they are checked as you go. */
+export async function getArchives(
+  user: CurrentUser,
+  planId: string,
+): Promise<Record<ArchiveKind, ArchivedQuestion[]>> {
+  const [past, checks] = await Promise.all([
+    prisma.studyExam.findMany({
+      where: { planId, submittedAt: { not: null } },
+      select: { submittedAt: true, questions: true },
+    }),
+    prisma.studyCheck.findMany({
+      where: { planId, key: { startsWith: "cleared:" } },
+      select: { key: true, createdAt: true },
+      orderBy: { createdAt: "asc" },
+    }),
+  ]);
+  const exams = past.map((e) => ({
+    submittedAt: e.submittedAt,
+    records: parseRecords(e.questions) ?? [],
+  }));
+  const ids = [...new Set(exams.flatMap((e) => e.records.map((r) => r.id)))];
+  if (ids.length === 0) return { wrong: [], blank: [] };
+  const rows = await prisma.question.findMany({
+    where: { AND: [visibleTo(user.id), { id: { in: ids } }] },
+  });
+  const byId = new Map(rows.filter((q) => inExam(q)).map((q) => [q.id, q]));
+  const archives = archivedQuestions(
+    exams,
+    (id) => byId.get(id)?.answer,
+    new Map(checks.map((c) => [c.key.slice("cleared:".length), c.createdAt])),
+  );
+  const full = (list: readonly string[]) =>
+    list.map((id): ArchivedQuestion => {
+      const q = byId.get(id)!;
+      return {
+        id: q.id,
+        text: q.text,
+        options: q.options,
+        section: q.section,
+        subject: q.subject,
+        lecture: q.lecture,
+        answer: q.answer,
+        explanation: q.explanation,
+        source: q.source,
+      };
+    });
+  return { wrong: full(archives.wrong), blank: full(archives.blank) };
 }
 
 export type ExamQuestion = {

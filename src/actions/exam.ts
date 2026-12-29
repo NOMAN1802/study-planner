@@ -18,6 +18,7 @@ import {
   parseRecords,
 } from "@/lib/workstation/exam";
 import {
+  clearedKey,
   examScope,
   lecturesOf,
   pickExamQuestions,
@@ -150,6 +151,39 @@ export async function startExam(
   });
   revalidate();
   redirect(`/work-station/exam/${exam.id}`);
+}
+
+/**
+ * An answer given in an archive. A correct one takes the question out; nothing
+ * else changes. The page is not refreshed, so the list stays put while solving.
+ */
+export async function answerArchived(
+  questionId: string,
+  chosen: number,
+): Promise<{ error?: string }> {
+  const user = await requireUser();
+  const parsed = z
+    .object({ id: z.string().min(1).max(200), chosen: z.number().int().min(0).max(3) })
+    .safeParse({ id: questionId, chosen });
+  if (!parsed.success) return { error: "Could not read your answer." };
+  const [plan, question] = await Promise.all([
+    prisma.studyPlan.findUnique({ where: { userId: user.id }, select: { id: true } }),
+    prisma.question.findFirst({
+      where: { id: parsed.data.id, OR: [{ ownerId: null }, { ownerId: user.id }] },
+      select: { answer: true },
+    }),
+  ]);
+  if (!plan || !question) return { error: "Question not found." };
+  if (question.answer !== parsed.data.chosen) return {};
+  const at = new Date();
+  const day = examScope(user, at).today;
+  const key = clearedKey(parsed.data.id);
+  await prisma.studyCheck.upsert({
+    where: { planId_day_key: { planId: plan.id, day, key } },
+    create: { planId: plan.id, day, key, cycles: 0, createdAt: at },
+    update: { createdAt: at },
+  });
+  return {};
 }
 
 const answersSchema = z.record(z.string(), z.number().int().min(0).max(3).nullable());

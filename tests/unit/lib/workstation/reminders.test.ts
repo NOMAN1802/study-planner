@@ -21,11 +21,12 @@ const ctx = (over: Partial<ReminderContext> = {}): ReminderContext => ({
   weekday: 4, // Thursday
   phase: "learning",
   items: [
+    item("drill", "বিরচন: এককথায় প্রকাশ"),
     item("daily", "Words 9–12 · Vocabulary 01: Part 1"),
     item("topic", "Lit 05: The Neoclassical Period (1660-1798)"),
     item("topic", "Lit 06: The Romantic Period"),
   ],
-  dailyExamTaken: false,
+  dailyExamCloses: true,
   bufferDays: 0,
   week: { done: 4, plannedToDate: 6, planned: 6 },
   ...over,
@@ -49,7 +50,7 @@ describe("reminderMessage — morning", () => {
     expect(m.body).toContain("1. Lit 05: The Neoclassical Period (1660-1798)");
     expect(m.body).toContain("2. Lit 06: The Romantic Period");
     expect(m.body).toContain("Then the daily exam (20 questions, 15 min).");
-    expect(m.body).toContain("Vocabulary at the office: Words 9–12");
+    expect(m.body).toContain("বিরচন: এককথায় প্রকাশ\nWords 9–12");
     expect(m.url).toBe("/work-station");
   });
 
@@ -129,17 +130,18 @@ describe("reminderMessage — morning", () => {
 describe("reminderMessage — evening", () => {
   it("lists what is still open, including the daily exam", () => {
     const c = ctx();
-    c.items = [c.items[0], { ...c.items[1], done: true }, c.items[2]];
+    c.items = c.items.map((i) => (i.label.startsWith("Lit 05") ? { ...i, done: true } : i));
     const m = reminderMessage("evening", c)!;
     expect(m.title).toBe("⏰ Still open today");
     expect(m.body).toContain("• Lecture: Lit 06: The Romantic Period");
     expect(m.body).not.toContain("Lit 05");
-    expect(m.body).toContain("• Daily exam (20 questions, 15 min)");
+    expect(m.body).toContain("• Daily exam, last night for it (20 questions, 15 min)");
+    expect(m.body).toContain("• বিরচন: এককথায় প্রকাশ");
     expect(m.body).toContain("• Vocabulary: Words 9–12");
   });
 
   it("says done when everything is ticked and the daily exam is taken", () => {
-    const c = ctx({ dailyExamTaken: true });
+    const c = ctx({ dailyExamCloses: false });
     c.items = c.items.map((i) => ({ ...i, done: true }));
     expect(reminderMessage("evening", c)!.title).toBe("✅ Done for today");
   });
@@ -163,8 +165,17 @@ describe("reminderMessage — evening", () => {
     expect(m.body).toContain('say "weekly check-in"');
     const done = reminderMessage(
       "evening",
-      ctx({ weekday: 5, items: [item("weekly-exam", "Weekly exam", true)] }),
+      ctx({
+        weekday: 5,
+        dailyExamCloses: false,
+        items: [item("weekly-exam", "Weekly exam", true)],
+      }),
     )!;
     expect(done.title).toBe("✅ Week done: weekly exam taken");
+    const mock = reminderMessage(
+      "evening",
+      ctx({ weekday: 5, dailyExamCloses: false, items: [item("mock", "Mock test 1", true)] }),
+    )!;
+    expect(mock.title).toBe("✅ Week done: mock test taken");
   });
 });

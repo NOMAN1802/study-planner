@@ -46,73 +46,65 @@ export const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] a
 const hm = (h: number, m = 0) => h * 60 + m;
 
 const OFFICE_DAY: Omit<Slot, "weekday">[] = [
-  { startMin: hm(5, 15), endMin: hm(5, 20), kind: "PERSONAL", label: "Wake up" },
+  { startMin: hm(5), endMin: hm(5, 10), kind: "PERSONAL", label: "Wake up" },
   {
-    startMin: hm(5, 20),
+    startMin: hm(5, 10),
     endMin: hm(8, 20),
     kind: "STUDY",
-    label: "Question bank (yesterday's lecture)",
+    label: "Rest of the lecture book, question bank",
   },
   { startMin: hm(8, 20), endMin: hm(9), kind: "PERSONAL", label: "Commute" },
-  { startMin: hm(9), endMin: hm(9, 30), kind: "OFFICE", label: "Vocabulary (at the office)" },
+  { startMin: hm(9), endMin: hm(10, 30), kind: "OFFICE", label: "Lecture video (at the office)" },
+  { startMin: hm(10, 30), endMin: hm(15, 30), kind: "OFFICE", label: "Office work" },
   {
-    startMin: hm(9, 30),
-    endMin: hm(10, 30),
+    startMin: hm(15, 30),
+    endMin: hm(16, 30),
     kind: "OFFICE",
-    label: "Lecture video on the website (at the office, 1.25×)",
+    label: "বিরচন, vocabulary (at the office)",
   },
-  { startMin: hm(10, 30), endMin: hm(16, 30), kind: "OFFICE", label: "Office work" },
-  {
-    startMin: hm(16, 30),
-    endMin: hm(17, 45),
-    kind: "OFFICE",
-    label: "Lecture book PDF on the website (at the office)",
-  },
-  { startMin: hm(17, 45), endMin: hm(18), kind: "OFFICE", label: "Office work" },
+  { startMin: hm(16, 30), endMin: hm(18), kind: "OFFICE", label: "Office work" },
   { startMin: hm(18), endMin: hm(18, 30), kind: "PERSONAL", label: "Commute & rest" },
-  { startMin: hm(18, 30), endMin: hm(20, 30), kind: "STUDY", label: "Math practice" },
+  { startMin: hm(18, 30), endMin: hm(20, 30), kind: "STUDY", label: "Math" },
   { startMin: hm(20, 30), endMin: hm(20, 45), kind: "PERSONAL", label: "Break" },
-  { startMin: hm(20, 45), endMin: hm(23), kind: "STUDY", label: "Lecture book & summary sheet" },
-  { startMin: hm(23), endMin: hm(23, 15), kind: "PERSONAL", label: "Get ready for bed" },
+  { startMin: hm(20, 45), endMin: hm(22, 45), kind: "STUDY", label: "Lecture book" },
+  { startMin: hm(22, 45), endMin: hm(23), kind: "PERSONAL", label: "Get ready for bed" },
 ];
 
 /** Friday (holidays follow it for their study time; the Today page shows the off-day timetable). */
 const HOLIDAY: Omit<Slot, "weekday">[] = [
-  { startMin: hm(5, 15), endMin: hm(5, 20), kind: "PERSONAL", label: "Wake up" },
+  { startMin: hm(5), endMin: hm(5, 10), kind: "PERSONAL", label: "Wake up" },
   {
-    startMin: hm(5, 20),
+    startMin: hm(5, 10),
     endMin: hm(8, 20),
     kind: "STUDY",
-    label: "Question bank (yesterday's lecture)",
+    label: "Rest of the lecture book, question bank",
   },
-  { startMin: hm(8, 20), endMin: hm(9), kind: "PERSONAL", label: "Breakfast" },
-  { startMin: hm(9), endMin: hm(9, 30), kind: "STUDY", label: "Vocabulary revision" },
+  { startMin: hm(8, 20), endMin: hm(8, 30), kind: "PERSONAL", label: "Break" },
+  { startMin: hm(8, 30), endMin: hm(9, 30), kind: "STUDY", label: "বিরচন, vocabulary" },
+  { startMin: hm(9, 30), endMin: hm(10), kind: "PERSONAL", label: "Breakfast" },
+  { startMin: hm(10), endMin: hm(12, 30), kind: "STUDY", label: "Mock test, mark it" },
+  { startMin: hm(12, 30), endMin: hm(14, 30), kind: "PERSONAL", label: "Jumu'ah & lunch" },
   {
-    startMin: hm(9, 30),
-    endMin: hm(12, 45),
+    startMin: hm(14, 30),
+    endMin: hm(17, 45),
     kind: "STUDY",
-    label: "Math (2 h), lecture video",
+    label: "Solve the mock, lecture video",
   },
-  { startMin: hm(12, 45), endMin: hm(14), kind: "PERSONAL", label: "Jumu'ah & lunch" },
-  { startMin: hm(14), endMin: hm(18), kind: "STUDY", label: "Weekly revision" },
-  {
-    startMin: hm(18),
-    endMin: hm(19),
-    kind: "STUDY",
-    label: "Weekly exam (6:00–6:30), break",
-  },
-  { startMin: hm(19), endMin: hm(22), kind: "STUDY", label: "Lecture book" },
-  { startMin: hm(22), endMin: hm(23), kind: "STUDY", label: "Math practice" },
+  { startMin: hm(17, 45), endMin: hm(18, 30), kind: "PERSONAL", label: "Rest" },
+  { startMin: hm(18, 30), endMin: hm(20, 30), kind: "STUDY", label: "Math" },
+  { startMin: hm(20, 30), endMin: hm(20, 45), kind: "PERSONAL", label: "Break" },
+  { startMin: hm(20, 45), endMin: hm(22, 45), kind: "STUDY", label: "Lecture book" },
+  { startMin: hm(22, 45), endMin: hm(23), kind: "PERSONAL", label: "Get ready for bed" },
 ];
 
 /**
- * Office 09:00–18:00 Saturday–Thursday, Friday off. Sleep 23:15–05:15 every
- * night (6 hours). The order of work for a lecture: video, then the book PDF
- * (first reading) at the office → Math 6:30–8:30 pm → the lecture book that
- * evening → question bank the next morning → daily exam. An office study day:
- * Math 2 + lecture book 2 in the evening, then the next morning's question
- * bank 3 = 7 cycles (vocabulary, the video and the first reading are at the
- * office); Friday (and holidays): 3 + 4 + 1 + 3 + 1 + 3 = 15 — 57 a week.
+ * Office 09:00–18:00 Saturday–Thursday, Friday off. Sleep 23:00–05:00 every
+ * night (6 hours). The order of work for a lecture: video at the office → Math
+ * 6:30–8:30 pm → the lecture book that evening → the rest of the book and the
+ * question bank the next morning → daily exam. An office study day: Math 2 +
+ * lecture book 2 in the evening, then the next morning's 3 = 7 cycles (the
+ * video, বিরচন and vocabulary are at the office); Friday (and holidays):
+ * 1 + 2 + 3 + 2 + 2 + 3 = 13 — 55 a week.
  */
 export function defaultRoutine(): Slot[] {
   return WEEK_ORDER.flatMap((weekday) =>

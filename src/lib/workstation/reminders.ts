@@ -43,7 +43,8 @@ export type ReminderContext = {
   phase: "before" | "learning" | "revision" | "after";
   /** Today's planned items, each ticked done or not. */
   items: readonly TodayItem[];
-  dailyExamTaken: boolean;
+  /** A daily exam that can only still be taken tonight. */
+  dailyExamCloses: boolean;
   /** Days ahead (+) or behind (−) the planned learning end. */
   bufferDays: number;
   /** This week's lectures so far against the plan (Saturday–Friday). */
@@ -79,7 +80,7 @@ export function reminderMessage(kind: ReminderKind, ctx: ReminderContext): Remin
   const weekly = of("weekly-exam")[0];
   const mock = of("mock")[0];
   const friday = ctx.weekday === FRIDAY;
-  const vocabLine = vocab ? `Vocabulary at the office: ${vocab.label}` : null;
+  const vocabLine = vocab ? lines(of("drill")[0]?.label, vocab.label) : null;
   const subjectOf = (label: string) => label.replace(/ — final exam$/, "");
 
   if (kind === "morning") {
@@ -103,7 +104,7 @@ export function reminderMessage(kind: ReminderKind, ctx: ReminderContext): Remin
           weekly
             ? `Then the weekly revision + weekly exam (${exam("WEEKLY")}).`
             : mock
-              ? `Then the weekly revision + ${mock.label}.`
+              ? `${mock.label}. Then solve what you got wrong or left blank.`
               : `Then the daily exam (${exam("DAILY")}).`,
           vocabLine,
           paceLine(ctx.bufferDays),
@@ -139,11 +140,12 @@ export function reminderMessage(kind: ReminderKind, ctx: ReminderContext): Remin
   // Evening: what is still open.
   const open: string[] = [];
   for (const l of lectures) if (!l.done) open.push(`Lecture: ${l.label}`);
-  if (lectures.length > 0 && !ctx.dailyExamTaken) open.push(`Daily exam (${exam("DAILY")})`);
+  if (ctx.dailyExamCloses) open.push(`Daily exam, last night for it (${exam("DAILY")})`);
   if (weekly && !weekly.done) open.push(`Weekly exam (${exam("WEEKLY")})`);
   if (final && !final.done)
     open.push(`${subjectOf(final.label)} final exam (${exam("SUBJECT_FINAL")})`);
   if (mock && !mock.done) open.push(mock.label);
+  for (const d of of("drill")) if (!d.done) open.push(d.label);
   if (vocab && !vocab.done) open.push(`Vocabulary: ${vocab.label}`);
   const checkIn = friday ? 'Weekly check-in: open Claude Code and say "weekly check-in".' : null;
 
@@ -161,7 +163,9 @@ export function reminderMessage(kind: ReminderKind, ctx: ReminderContext): Remin
     };
   }
   return {
-    title: friday ? "✅ Week done: weekly exam taken" : "✅ Done for today",
+    title: !friday
+      ? "✅ Done for today"
+      : `✅ Week done: ${mock ? "mock test" : "weekly exam"} taken`,
     body: lines(
       friday ? weekLine(ctx.week) : "Lectures, exams and vocabulary all ticked. Well done.",
       paceLine(ctx.bufferDays),

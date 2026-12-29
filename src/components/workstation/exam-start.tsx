@@ -236,7 +236,8 @@ function MockExam() {
       </Select>
       <p className="text-xs text-fg-muted">
         {spec.questions} questions · {spec.minutes} min · {spec.questions / 5} each from Bangla,
-        English, Bangladesh, International and Math, from the lectures you have done
+        English, Bangladesh, International and Math, mostly from this week&apos;s lectures (the full
+        syllabus from 5 March)
       </p>
       <div className="flex flex-col items-start gap-2">
         <Button size="sm" type="submit" loading={pending}>

@@ -5,7 +5,8 @@
  * plan and calls these.
  *
  * Times are local wall-clock minutes. A study day runs 08:30 → 08:30, so the
- * 5:20 am question bank belongs to the day before (its lectures).
+ * morning's rest of the lecture book and question bank belong to the day before
+ * (its lectures).
  */
 import { EXAM_SPEC } from "@/lib/workstation/exam";
 import type { Reminder } from "@/lib/workstation/reminders";
@@ -27,17 +28,17 @@ export type DayType = BaseDayType | `ramadan-${BaseDayType}`;
  */
 export const RAMADAN = { from: "2027-02-08", to: "2027-03-09" } as const;
 
-/** The kind of day behind a timetable, Ramadan or not. */
-const baseOf = (type: DayType) => type.replace(/^ramadan-/, "") as BaseDayType;
-
 type SessionKind =
   | "vocab"
+  | "drill"
   | "math"
   | "video"
   | "book"
   | "qbank"
   | "weekly-revision"
   | "weekly-exam"
+  | "reading"
+  | "exam-slot"
   | "exams"
   | "revision";
 
@@ -46,7 +47,7 @@ export type Session = {
   startMin: number;
   endMin: number;
   kind: SessionKind;
-  /** Which of the day's lectures (video, book): 0 = A, 1 = B. */
+  /** Which of the day's lectures (video, book): 0 = A, 1 = B, none = all of them. */
   lecture?: number;
   /** Math hours this session takes from the day's Math items, in order. */
   hours?: number;
@@ -60,136 +61,106 @@ const s = (from: number, to: number, kind: SessionKind, extra: Partial<Session> 
   ...extra,
 });
 
-/** The daily exam (and any final or mock without a set time): any time 8:30 am – 11 pm. */
+/** The daily exam has no fixed time (see dailyExamDueDay): one push a day while one is open. */
 const EXAMS = s(t(8, 30), t(23), "exams");
-const QBANK = s(t(5, 20), t(8, 20), "qbank");
 
+/** At the office, one lecture: only what needs no book. */
+const OFFICE = [
+  s(t(9), t(10, 30), "video", { lecture: 0 }),
+  s(t(15, 30), t(16, 10), "drill"),
+  s(t(16, 10), t(16, 30), "vocab"),
+];
+/** At the office, two lectures: a video in each session. */
+const OFFICE_TWO = [
+  s(t(9), t(10), "video", { lecture: 0 }),
+  s(t(10), t(10, 20), "drill"),
+  s(t(10, 20), t(10, 30), "vocab"),
+  s(t(15, 30), t(16, 30), "video", { lecture: 1 }),
+];
+/** The next morning: the rest of the day's lecture books, then their question bank. */
+const MORNING = [s(t(5, 10), t(6, 20), "book"), s(t(6, 20), t(8, 20), "qbank")];
+const EVENING = [
+  s(t(18, 30), t(20, 30), "math", { hours: 2 }),
+  s(t(20, 45), t(22, 45), "book"),
+  ...MORNING,
+];
+// Ramadan: up at 4:30 am for sehri, which ends before 5:20; iftar is about
+// 5:50–6:05 pm, so nothing is set from 5:45 to 7:00 pm. Sleep 10:30 pm.
+const RAMADAN_MORNING = [s(t(5, 20), t(6, 20), "book"), s(t(6, 20), t(8, 20), "qbank")];
+const RAMADAN_EVENING = [
+  s(t(19), t(21), "math", { hours: 2 }),
+  s(t(21, 10), t(22, 15), "book"),
+  ...RAMADAN_MORNING,
+];
+/** At home, before the mock: the bank and book of Thursday's lectures are already done. */
+const FRIDAY_DAY = [
+  s(t(8, 30), t(9, 10), "drill"),
+  s(t(9, 10), t(9, 30), "vocab"),
+  s(t(10), t(11, 30), "exam-slot"),
+  s(t(11, 30), t(12, 30), "weekly-revision"),
+  s(t(14, 30), t(16), "weekly-revision"),
+  s(t(16), t(17, 15), "video"),
+  s(t(17, 15), t(17, 45), "reading"),
+];
+/** A holiday that is not a Friday: the office work, at home. */
+const HOLIDAY_DAY = [
+  s(t(9), t(10), "video", { lecture: 0 }),
+  s(t(10), t(10, 40), "drill"),
+  s(t(10, 40), t(11), "vocab"),
+  s(t(11, 30), t(13), "book", { lecture: 0 }),
+  s(t(15, 30), t(16, 30), "video", { lecture: 1 }),
+];
+const REVISION_OFF_DAY = [
+  s(t(8, 30), t(9, 10), "drill"),
+  s(t(9, 10), t(9, 30), "vocab"),
+  s(t(10), t(11, 30), "exam-slot"),
+  s(t(14, 30), t(17, 30), "revision"),
+];
+const REVISION_OFFICE = [
+  s(t(9), t(10, 30), "revision"),
+  s(t(15, 30), t(16, 10), "drill"),
+  s(t(16, 10), t(16, 30), "vocab"),
+];
+
+/**
+ * The routine (user, 29 Dec 2026): sleep 11 pm–5 am; at the office the lecture
+ * video, বিরচন and vocabulary, 9:00–10:30 and 3:30–4:30; Math at 6:30 pm, then
+ * the lecture book; the next morning the rest of the book and its question bank.
+ */
 export const TIMETABLE: Record<DayType, readonly Session[]> = {
-  // Office time is for the lecture (the video, then the book PDF, both on the
-  // website); Math is the first thing at home, 6:30–8:30 pm. Sleep 11:15 pm.
-  office: [
-    EXAMS,
-    s(t(9), t(9, 30), "vocab"),
-    // At 1.25× speed.
-    s(t(9, 30), t(10, 30), "video", { lecture: 0 }),
-    s(t(16, 30), t(17, 45), "book", { lecture: 0 }),
-    s(t(18, 30), t(20, 30), "math", { hours: 2 }),
-    s(t(20, 45), t(23), "book", { lecture: 0 }),
-    QBANK,
-  ],
-  // Office day with the extra lecture: both videos at the office, no Math (its
-  // hour is on Friday); the two lecture books in the evening, their question
-  // banks on Friday morning.
-  thursday: [
-    EXAMS,
-    s(t(9), t(9, 30), "vocab"),
-    s(t(9, 30), t(10, 30), "video", { lecture: 0 }),
-    s(t(16, 30), t(17, 45), "video", { lecture: 1 }),
-    s(t(18, 30), t(20, 40), "book", { lecture: 0 }),
-    s(t(20, 50), t(23), "book", { lecture: 1 }),
-    QBANK,
-  ],
-  off: [
-    EXAMS,
-    s(t(9), t(9, 30), "vocab"),
-    s(t(9, 30), t(11, 30), "math", { hours: 2 }),
-    s(t(11, 30), t(12, 45), "video", { lecture: 0 }),
-    s(t(12, 45), t(13, 45), "math", { hours: 1 }),
-    s(t(14, 30), t(17, 30), "book", { lecture: 0 }),
-    s(t(17, 30), t(18, 45), "video", { lecture: 1 }),
-    s(t(18, 50), t(21, 50), "book", { lecture: 1 }),
-    s(t(21, 50), t(22, 50), "math", { hours: 1 }),
-    QBANK,
-  ],
-  // Three Math hours (Thursday's moved here), 4 h of weekly revision.
-  friday: [
-    EXAMS,
-    s(t(9), t(9, 30), "vocab"),
-    s(t(9, 30), t(11, 30), "math", { hours: 2 }),
-    s(t(11, 30), t(12, 45), "video", { lecture: 0 }),
-    s(t(14), t(16), "weekly-revision"),
-    s(t(16), t(18), "weekly-revision"),
-    s(t(18), t(18, 30), "weekly-exam"),
-    s(t(19), t(22), "book", { lecture: 0 }),
-    s(t(22), t(23), "math", { hours: 1 }),
-    QBANK,
-  ],
+  office: [EXAMS, ...OFFICE, ...EVENING],
+  thursday: [EXAMS, ...OFFICE_TWO, ...EVENING],
+  off: [EXAMS, ...HOLIDAY_DAY, ...EVENING],
+  friday: [EXAMS, ...FRIDAY_DAY, ...EVENING],
   revision: [
     EXAMS,
-    s(t(9), t(9, 30), "vocab"),
-    s(t(9, 30), t(10, 30), "revision"),
-    s(t(16, 30), t(17, 45), "revision"),
-    s(t(18, 30), t(23), "revision"),
-    s(t(5, 20), t(8, 20), "revision"),
+    ...REVISION_OFFICE,
+    s(t(19), t(20, 30), "exam-slot"),
+    s(t(20, 45), t(22, 45), "revision"),
+    s(t(5, 10), t(8, 20), "revision"),
   ],
   "revision-off": [
     EXAMS,
-    s(t(9), t(9, 30), "vocab"),
-    s(t(9, 30), t(13), "revision"),
-    s(t(14), t(18), "revision"),
-    s(t(18, 50), t(22, 50), "revision"),
-    s(t(5, 20), t(8, 20), "revision"),
+    ...REVISION_OFF_DAY,
+    s(t(18, 30), t(20, 30), "revision"),
+    s(t(20, 45), t(22, 45), "revision"),
+    s(t(5, 10), t(8, 20), "revision"),
   ],
-
-  // Ramadan: sehri ends before 5:20 am, iftar is about 5:50–6:05 pm, so
-  // nothing is set from 5:45 to 7:00 pm. Sleep 11:00 pm, up 4:30 am.
-  "ramadan-office": [
-    EXAMS,
-    s(t(9), t(9, 30), "vocab"),
-    s(t(9, 30), t(10, 30), "video", { lecture: 0 }),
-    s(t(16, 30), t(17, 45), "book", { lecture: 0 }),
-    s(t(19), t(21), "math", { hours: 2 }),
-    s(t(21, 15), t(22, 45), "book", { lecture: 0 }),
-    QBANK,
-  ],
-  "ramadan-thursday": [
-    EXAMS,
-    s(t(9), t(9, 30), "vocab"),
-    s(t(9, 30), t(10, 30), "video", { lecture: 0 }),
-    s(t(16, 30), t(17, 45), "video", { lecture: 1 }),
-    s(t(19), t(20, 50), "book", { lecture: 0 }),
-    s(t(21), t(22, 50), "book", { lecture: 1 }),
-    QBANK,
-  ],
-  "ramadan-off": [
-    EXAMS,
-    s(t(9), t(9, 30), "vocab"),
-    s(t(9, 30), t(11, 30), "math", { hours: 2 }),
-    s(t(11, 30), t(12, 45), "video", { lecture: 0 }),
-    s(t(12, 45), t(13, 45), "math", { hours: 1 }),
-    s(t(14), t(16, 30), "book", { lecture: 0 }),
-    s(t(16, 30), t(17, 30), "math", { hours: 1 }),
-    s(t(19), t(20, 15), "video", { lecture: 1 }),
-    s(t(20, 20), t(22, 20), "book", { lecture: 1 }),
-    QBANK,
-  ],
-  // The weekly exam is over before iftar: 3 h of weekly revision.
-  "ramadan-friday": [
-    EXAMS,
-    s(t(9), t(9, 30), "vocab"),
-    s(t(9, 30), t(11, 30), "math", { hours: 2 }),
-    s(t(11, 30), t(12, 45), "video", { lecture: 0 }),
-    s(t(14), t(15, 30), "weekly-revision"),
-    s(t(15, 30), t(17), "weekly-revision"),
-    s(t(17), t(17, 30), "weekly-exam"),
-    s(t(19), t(21, 30), "book", { lecture: 0 }),
-    s(t(21, 45), t(22, 45), "math", { hours: 1 }),
-    QBANK,
-  ],
+  "ramadan-office": [EXAMS, ...OFFICE, ...RAMADAN_EVENING],
+  "ramadan-thursday": [EXAMS, ...OFFICE_TWO, ...RAMADAN_EVENING],
+  "ramadan-off": [EXAMS, ...HOLIDAY_DAY, ...RAMADAN_EVENING],
+  "ramadan-friday": [EXAMS, ...FRIDAY_DAY, ...RAMADAN_EVENING],
   "ramadan-revision": [
     EXAMS,
-    s(t(9), t(9, 30), "vocab"),
-    s(t(9, 30), t(10, 30), "revision"),
-    s(t(16, 30), t(17, 45), "revision"),
-    s(t(19), t(22, 45), "revision"),
+    ...REVISION_OFFICE,
+    s(t(19), t(20, 30), "exam-slot"),
+    s(t(20, 40), t(22, 15), "revision"),
     s(t(5, 20), t(8, 20), "revision"),
   ],
   "ramadan-revision-off": [
     EXAMS,
-    s(t(9), t(9, 30), "vocab"),
-    s(t(9, 30), t(13), "revision"),
-    s(t(14), t(17, 30), "revision"),
-    s(t(19), t(22, 45), "revision"),
+    ...REVISION_OFF_DAY,
+    s(t(19), t(22, 15), "revision"),
     s(t(5, 20), t(8, 20), "revision"),
   ],
 };
@@ -227,7 +198,7 @@ function baseDayType(input: Omit<Parameters<typeof dayType>[0], "day">): BaseDay
 
 /** ReminderSent.kind of a session (one per study day). */
 export function sessionKey(x: Session): string {
-  return `session-${x.startMin}`;
+  return `session-${x.startMin}-${x.kind}`;
 }
 
 /** Sessions starting within the window, at `minute` (the minute a session would start now). */
@@ -281,6 +252,28 @@ export function sessionMessage(x: Session, ctx: SessionContext): Reminder | null
         "Vocabulary",
         open(of("daily")).map((i) => i.label),
       );
+    case "drill":
+      return make(
+        "বিরচন",
+        open(of("drill")).map((i) => i.label.replace(/^বিরচন: /, "")),
+      );
+    case "reading":
+      return make(
+        "Read again",
+        open(of("reading")).map((i) => i.label.replace(/^Read again: /, "")),
+      );
+    case "exam-slot": {
+      const exams = open([...of("mock"), ...of("subject-final")]);
+      if (exams.length > 0)
+        return make(
+          exams[0].kind === "mock" ? "Mock test" : "Subject final",
+          exams.map((i) => (i.kind === "mock" ? i.label : `${i.label} (${exam("SUBJECT_FINAL")})`)),
+        );
+      if ([...of("mock"), ...of("subject-final")].length > 0) return null;
+      return make("Revision", [
+        ...new Set(open(of("revision")).map((i) => i.label.replace(/^Revise /, ""))),
+      ]);
+    }
     case "math": {
       // The day's Math hours in order, shared out over its Math sessions.
       const before = TIMETABLE[ctx.type]
@@ -294,10 +287,16 @@ export function sessionMessage(x: Session, ctx: SessionContext): Reminder | null
     }
     case "video":
     case "book": {
-      const lecture = of("topic")[x.lecture ?? 0];
-      return lecture && !lecture.done
-        ? make(x.kind === "video" ? "Lecture video" : "Lecture book", [lecture.label])
-        : null;
+      const lectures =
+        x.lecture === undefined ? of("topic") : of("topic").slice(x.lecture, x.lecture + 1);
+      return make(
+        x.kind === "video"
+          ? "Lecture video"
+          : x.startMin < DAY_START_MIN
+            ? "Rest of the lecture book"
+            : "Lecture book",
+        open(lectures).map((i) => i.label),
+      );
     }
     case "qbank":
       return make(
@@ -306,7 +305,7 @@ export function sessionMessage(x: Session, ctx: SessionContext): Reminder | null
       );
     case "weekly-revision":
       return make(
-        "Weekly revision",
+        "Solve the mock",
         open(of("weekly-revision")).map((i) => i.label),
       );
     case "weekly-exam": {
@@ -321,19 +320,11 @@ export function sessionMessage(x: Session, ctx: SessionContext): Reminder | null
         open(of("weekly-exam")).map(() => `This week's lectures (${exam("WEEKLY")})`),
       );
     }
-    case "exams": {
-      // Fridays have a weekly-exam session of their own; on other days finals
-      // and the mock test are taken any time from 8:30.
-      const timed = TIMETABLE[ctx.type].some((y) => y.kind === "weekly-exam");
-      const lines = [
-        ...ctx.dailyExamsDue.map((l) => `Daily exam: ${l} (${exam("DAILY")})`),
-        ...(timed
-          ? []
-          : open(of("subject-final")).map((i) => `${i.label} (${exam("SUBJECT_FINAL")})`)),
-        ...open(of("mock")).map((i) => i.label),
-      ];
-      return make("Exams open", lines);
-    }
+    case "exams":
+      return make(
+        "Daily exam open, any time",
+        ctx.dailyExamsDue.map((l) => `${l} (${exam("DAILY")})`),
+      );
     case "revision":
       return make("Revision", [
         ...new Set(
@@ -350,12 +341,11 @@ type Placed = Pick<PlanItem, "kind" | "atOffice">;
 /**
  * Indices of the day's items a session works on: the vocabulary, its share of
  * the day's Math hours, lecture A or B (video, then book), the question bank,
- * the weekly revision, the Friday exam or final, finals and the mock test on
- * days without a set exam time, the revision of the day's subjects.
+ * solving the mock, the Friday exam or final, finals and the mock test in
+ * their slot (revision when the day has none), the revision of the day's subjects.
  */
 export function sessionItems(x: Session, type: DayType, items: readonly Placed[]): number[] {
   const idx = (pred: (i: Placed) => boolean) => items.flatMap((i, n) => (pred(i) ? [n] : []));
-  const timedExam = TIMETABLE[type].some((y) => y.kind === "weekly-exam");
   switch (x.kind) {
     case "vocab":
       return idx((i) => i.kind === "daily");
@@ -367,7 +357,17 @@ export function sessionItems(x: Session, type: DayType, items: readonly Placed[]
     }
     case "video":
     case "book":
-      return idx((i) => i.kind === "topic").slice(x.lecture ?? 0, (x.lecture ?? 0) + 1);
+      return x.lecture === undefined
+        ? idx((i) => i.kind === "topic")
+        : idx((i) => i.kind === "topic").slice(x.lecture, x.lecture + 1);
+    case "drill":
+      return idx((i) => i.kind === "drill");
+    case "reading":
+      return idx((i) => i.kind === "reading");
+    case "exam-slot": {
+      const exams = idx((i) => i.kind === "mock" || i.kind === "subject-final");
+      return exams.length > 0 ? exams : idx((i) => i.kind === "revision");
+    }
     case "qbank":
       return idx((i) => i.kind === "revision");
     case "weekly-revision":
@@ -375,7 +375,7 @@ export function sessionItems(x: Session, type: DayType, items: readonly Placed[]
     case "weekly-exam":
       return idx((i) => i.kind === "weekly-exam" || i.kind === "subject-final");
     case "exams":
-      return idx((i) => i.kind === "mock" || (!timedExam && i.kind === "subject-final"));
+      return [];
     case "revision":
       return idx((i) => i.kind === "revision" || i.kind === "subject-revision");
   }
@@ -383,13 +383,16 @@ export function sessionItems(x: Session, type: DayType, items: readonly Placed[]
 
 const SESSION_TITLE: Record<SessionKind, string> = {
   vocab: "Vocabulary",
+  drill: "বিরচন",
   math: "Math",
   video: "Lecture video",
   book: "Lecture book",
   qbank: "Question bank",
-  "weekly-revision": "Weekly revision",
+  "weekly-revision": "Solve the mock",
   "weekly-exam": "Weekly exam",
-  exams: "Exams, any time until 11 pm",
+  reading: "Read again",
+  "exam-slot": "Exam",
+  exams: "Daily exam, any time",
   revision: "Revision",
 };
 
@@ -403,7 +406,6 @@ export type PlannedSession = Session & {
 
 /** The study day's sessions in order (08:30 first, the next morning last), with their items. */
 export function daySessions(type: DayType, items: readonly Placed[]): PlannedSession[] {
-  const base = baseOf(type);
   return [...TIMETABLE[type]]
     .sort((a, b) => dayOrder(a.startMin) - dayOrder(b.startMin))
     .map((x) => {
@@ -411,13 +413,15 @@ export function daySessions(type: DayType, items: readonly Placed[]): PlannedSes
       return {
         ...x,
         title:
-          x.kind === "math"
-            ? "Math practice"
-            : x.kind === "video" && (base === "office" || base === "thursday")
-              ? "Lecture video (1.25× speed)"
-              : x.kind === "book" && x.startMin < t(18)
-                ? "Lecture book PDF"
-                : SESSION_TITLE[x.kind],
+          x.kind === "exam-slot"
+            ? mine.some((n) => items[n].kind === "mock")
+              ? "Mock test"
+              : mine.some((n) => items[n].kind === "subject-final")
+                ? "Subject final"
+                : "Revision"
+            : x.kind === "book" && x.startMin < DAY_START_MIN
+              ? "Rest of the lecture book"
+              : SESSION_TITLE[x.kind],
         items: mine,
         nextMorning: x.startMin < DAY_START_MIN,
       };
@@ -436,7 +440,7 @@ export function itemTimes(type: DayType, items: readonly Placed[]): string[] {
       x.kind === "video"
         ? `Video ${range(x)}`
         : x.kind === "book"
-          ? `Book ${range(x)}`
+          ? `Book ${x.nextMorning ? "next morning " : ""}${range(x)}`
           : x.nextMorning
             ? `Next morning ${range(x)}`
             : range(x);
@@ -462,10 +466,10 @@ const range = (from: number, to: number) =>
   `${clock(from)}–${clock(to)}`.replace(/ am–(.*) am$/, "–$1 am").replace(/ pm–(.*) pm$/, "–$1 pm");
 
 /**
- * The printed routine for a kind of day, in the order the work is done: the
- * day's sessions from 9:00, the next morning's question bank, then the daily
- * exam on the lecture (any time 8:30 am–11 pm the next day). The phone gets a
- * push SESSION_LEAD_MIN minutes before each.
+ * The routine for a kind of day, in the order the work is done: the day's
+ * sessions from 8:30, the next morning's lecture book and question bank, then
+ * the daily exam, which has no fixed time. The phone gets a push
+ * SESSION_LEAD_MIN minutes before each.
  */
 export function printedTimetable(
   kind: "office" | "thursday" | "off" | "friday",
@@ -473,100 +477,56 @@ export function printedTimetable(
 ): TimetableRow[] {
   const type: DayType = ramadan ? `ramadan-${kind}` : kind;
   const next = kind === "friday" ? "Sat" : "next day";
-  const sessions = [...TIMETABLE[type]]
+  const two = kind === "thursday" || kind === "off";
+  let solving = 0;
+  const rows = [...TIMETABLE[type]]
     .filter((x) => x.kind !== "exams")
-    .sort((a, b) => dayOrder(a.startMin) - dayOrder(b.startMin));
-  const revisionHours =
-    TIMETABLE[type]
-      .filter((y) => y.kind === "weekly-revision")
-      .reduce((sum, y) => sum + y.endMin - y.startMin, 0) / 60;
-  let math = 0;
-  let revision = 0;
-  const workDay = kind === "office" || kind === "thursday";
-  const rows = sessions.map((x): TimetableRow => {
-    const ab = kind === "off" || kind === "thursday" ? ` ${"AB"[x.lecture ?? 0]}` : "";
-    let label: string;
-    switch (x.kind) {
-      case "vocab":
-        label = workDay
-          ? "Vocabulary at the office"
-          : kind === "friday"
-            ? "Vocabulary, and the week's words"
-            : "Vocabulary";
-        break;
-      case "math":
-        math += 1;
-        label = workDay
-          ? "Math practice"
-          : math === 1
-            ? (x.hours ?? 1) > 1
-              ? "Math videos"
-              : "Math video"
-            : "Math practice";
-        break;
-      case "video":
-        label = workDay
-          ? `Lecture${ab} video on the website, at the office, 1.25× speed`
-          : `Lecture${ab} video`;
-        break;
-      case "book":
-        label =
-          workDay && x.startMin < t(18)
-            ? "Lecture book PDF on the website, at the office: first reading"
-            : kind === "office"
-              ? "Lecture book: finish it, one-page summary sheet"
-              : `Lecture${ab} book`;
-        break;
-      case "qbank":
-        label = workDay
-          ? kind === "thursday"
-            ? "Question bank, A and B"
-            : "Question bank on the lecture"
-          : kind === "off"
-            ? "Question bank, A and B"
-            : "Question bank";
-        break;
-      case "weekly-revision":
-        revision += 1;
-        label =
-          revision === TIMETABLE[type].filter((y) => y.kind === "weekly-revision").length
-            ? `Weekly revision (${revisionHours} h in all)`
-            : "Weekly revision";
-        break;
-      case "weekly-exam":
-        label = "Weekly exam (a subject final takes 1 h)";
-        break;
-      default:
-        label = "Revision";
-    }
-    const morning = x.startMin < DAY_START_MIN;
-    return {
-      time: `${morning ? `${next} ` : ""}${range(x.startMin, x.endMin)}`,
-      label,
-      length: length(x.endMin - x.startMin),
-      main: ["video", "book", "qbank", "weekly-exam"].includes(x.kind),
-    };
-  });
-  if (workDay) {
-    rows.push({
-      time: `next day ${range(EXAMS.startMin, EXAMS.endMin)}`,
-      label: `Daily exam, ${EXAM_SPEC.DAILY.questions} questions`,
-      length: length(EXAM_SPEC.DAILY.minutes),
-      main: true,
+    .sort((a, b) => dayOrder(a.startMin) - dayOrder(b.startMin))
+    .map((x): TimetableRow => {
+      const morning = x.startMin < DAY_START_MIN;
+      const nth = two && x.lecture !== undefined ? ["First l", "Second l"][x.lecture] : "L";
+      const books = two ? "lecture books" : "lecture book";
+      const label = (): string => {
+        switch (x.kind) {
+          case "video":
+            return `${nth}ecture video`;
+          case "book":
+            if (morning) return `Rest of the ${books}`;
+            return x.lecture === undefined ? books.replace(/^l/, "L") : `${nth}ecture book`;
+          case "math":
+            return "Math";
+          case "exam-slot":
+            return "Mock test, 150 questions";
+          case "weekly-revision":
+            solving += 1;
+            return solving === 1 ? "Mark the mock" : "Solve every wrong and blank question";
+          case "reading":
+            return "One English literature lecture again";
+          default:
+            return SESSION_TITLE[x.kind];
+        }
+      };
+      return {
+        time: `${morning ? `${next} ` : ""}${range(x.startMin, x.endMin)}`,
+        label: label(),
+        length: length(x.endMin - x.startMin),
+        main: ["video", "book", "qbank", "exam-slot"].includes(x.kind),
+      };
     });
-  }
+  rows.push({
+    time: "any time",
+    label: `Daily exam, ${EXAM_SPEC.DAILY.questions} questions: after the question bank, until you sleep the day after`,
+    length: length(EXAM_SPEC.DAILY.minutes),
+    main: true,
+  });
   return rows;
 }
-
-/** A full mock test, taken in the exam window (as long as the real MCQ). */
-export const MOCK_MINUTES = EXAM_SPEC.MOCK.minutes;
 
 export type StudyLoad = { sessions: number; minutes: number };
 
 /**
  * How much study a day holds: its timetable sessions that have work, and
- * their length (the exam window counts only the exams in it: the daily exam,
- * finals and the mock test).
+ * their length (the open daily exam counts its own length).
  */
 export function studyLoad(
   type: DayType,
@@ -577,15 +537,9 @@ export function studyLoad(
   let minutes = 0;
   for (const x of daySessions(type, items)) {
     if (x.kind === "exams") {
-      const finals = x.items.filter((n) => items[n].kind === "subject-final").length;
-      const mocks = x.items.filter((n) => items[n].kind === "mock").length;
-      const exams =
-        (opts.dailyExam ? EXAM_SPEC.DAILY.minutes : 0) +
-        finals * EXAM_SPEC.SUBJECT_FINAL.minutes +
-        mocks * MOCK_MINUTES;
-      if (exams > 0) {
+      if (opts.dailyExam) {
         sessions += 1;
-        minutes += exams;
+        minutes += EXAM_SPEC.DAILY.minutes;
       }
       continue;
     }

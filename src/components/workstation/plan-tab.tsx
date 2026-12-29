@@ -10,8 +10,7 @@ import { cn } from "@/lib/utils";
 import { WEEKDAY_SHORT } from "@/lib/workstation/routine";
 import {
   DAILY_LECTURES,
-  FRIDAY_LECTURES,
-  VOCAB_MINUTES,
+  THURSDAY_LECTURES,
   WORDS_PER_DAY,
   HOLIDAY_LECTURES,
   type PlanDay,
@@ -106,8 +105,8 @@ export function PlanTab({
         >
           <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
           <span>
-            At {DAILY_LECTURES} lecture a day ({HOLIDAY_LECTURES} on holidays, {FRIDAY_LECTURES} on
-            Fridays) the remaining lectures run {plural(-schedule.bufferDays, "day")} past the
+            At {DAILY_LECTURES} lecture a day ({THURSDAY_LECTURES} on Thursdays, {HOLIDAY_LECTURES}{" "}
+            on holidays) the remaining lectures run {plural(-schedule.bufferDays, "day")} past the
             learning phase. Catch up with extra lectures from the Today page once today&apos;s are
             done, or add learning days.
           </span>
@@ -178,8 +177,8 @@ export function PlanTab({
                 style={{ backgroundColor: daily.color }}
                 aria-hidden
               />
-              {daily.name}: {WORDS_PER_DAY} new words every day, a {VOCAB_MINUTES}-minute session
-              at the office; Friday also revises the week&apos;s words.
+              {daily.name}: {WORDS_PER_DAY} new P2A words every day at the office, with the
+              day&apos;s বিরচন list.
             </li>
           ) : null}
         </ol>

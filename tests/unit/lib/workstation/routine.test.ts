@@ -23,9 +23,9 @@ import {
 describe("default routine", () => {
   const routine = defaultRoutine();
 
-  it("gives 7 study cycles on office days, 15 on Friday, 57 a week", () => {
-    expect(cyclesByWeekday(routine)).toEqual([7, 7, 7, 7, 7, 15, 7]);
-    expect(weekCycles(routine)).toBe(57);
+  it("gives 7 study cycles on office days, 13 on Friday, 55 a week", () => {
+    expect(cyclesByWeekday(routine)).toEqual([7, 7, 7, 7, 7, 13, 7]);
+    expect(weekCycles(routine)).toBe(55);
   });
 
   it("puts office 09:00–18:00 on Saturday–Thursday only", () => {
@@ -46,15 +46,14 @@ describe("default routine", () => {
     }
   });
 
-  it("leaves 6 hours of sleep every night, 23:15–05:15", () => {
+  it("leaves 6 hours of sleep every night, 23:00–05:00", () => {
     for (let weekday = 0; weekday < 7; weekday += 1) {
       const today = routine.filter((s) => s.weekday === weekday);
       const tomorrow = routine.filter((s) => s.weekday === (weekday + 1) % 7);
       const bedtime = Math.max(...today.map((s) => s.endMin));
       const wake = Math.min(...tomorrow.map((s) => s.startMin));
-      // Office days end at 23:15, Friday at 23:00.
-      expect(formatMinute(bedtime)).toBe(weekday === 5 ? "23:00" : "23:15");
-      expect(formatMinute(wake)).toBe("05:15");
+      expect(formatMinute(bedtime)).toBe("23:00");
+      expect(formatMinute(wake)).toBe("05:00");
       expect(24 * 60 - bedtime + wake).toBeGreaterThanOrEqual(6 * 60);
     }
   });
@@ -62,24 +61,24 @@ describe("default routine", () => {
   it("uses the question bank, lecture book and Math windows on office days", () => {
     const sat = routine.filter((s) => s.weekday === 6 && s.kind === "STUDY");
     expect(sat.map((s) => [s.label, formatMinute(s.startMin), formatMinute(s.endMin)])).toEqual([
-      ["Question bank (yesterday's lecture)", "05:20", "08:20"],
-      ["Math practice", "18:30", "20:30"],
-      ["Lecture book & summary sheet", "20:45", "23:00"],
+      ["Rest of the lecture book, question bank", "05:10", "08:20"],
+      ["Math", "18:30", "20:30"],
+      ["Lecture book", "20:45", "22:45"],
     ]);
-    // The video, the book PDF and the vocabulary are at the office.
+    // Only the video, বিরচন and vocabulary are at the office, 9:00–10:30 and 3:30–4:30.
     expect(
-      routine.filter((s) => s.weekday === 6 && s.kind === "OFFICE").map((s) => s.label),
-    ).toEqual(
-      expect.arrayContaining([
-        "Lecture video on the website (at the office, 1.25×)",
-        "Lecture book PDF on the website (at the office)",
-      ]),
-    );
+      routine
+        .filter((s) => s.weekday === 6 && s.label.includes("(at the office)"))
+        .map((s) => [s.label, formatMinute(s.startMin), formatMinute(s.endMin)]),
+    ).toEqual([
+      ["Lecture video (at the office)", "09:00", "10:30"],
+      ["বিরচন, vocabulary (at the office)", "15:30", "16:30"],
+    ]);
   });
 
   it("counts cycles for a calendar day", () => {
-    expect(cyclesOnDay(routine, "2026-11-20")).toBe(15); // Friday: 3 + 3 + 4 + 1 + 3 + 1
-    expect(cyclesOnDay(routine, "2026-11-21")).toBe(7); // Saturday: 3 + 3 + 1
+    expect(cyclesOnDay(routine, "2026-11-20")).toBe(13); // Friday: 3 + 1 + 2 + 3 + 2 + 2
+    expect(cyclesOnDay(routine, "2026-11-21")).toBe(7); // Saturday: 3 + 2 + 2
   });
 });
 
@@ -134,7 +133,7 @@ describe("local now", () => {
     const now = localNow(new Date("2026-11-20T03:00:00Z"), "Asia/Dhaka");
     expect(now).toEqual({ dayKey: "2026-11-20", weekday: 5, minute: 540 });
     const slot = slotAt(defaultRoutine(), now.weekday, now.minute);
-    expect(slot?.label).toBe("Vocabulary revision");
+    expect(slot?.label).toBe("বিরচন, vocabulary");
   });
 });
 
@@ -170,18 +169,17 @@ describe("study days run from the office to the next morning's lecture book", ()
   it("lists the day's slots, from the office to the next morning's lecture book", () => {
     const sat = studyDaySlots(routine, 6).map((s) => `${s.weekday}:${s.label}`);
     expect(sat).toEqual([
-      "6:Vocabulary (at the office)",
-      "6:Lecture video on the website (at the office, 1.25×)",
+      "6:Lecture video (at the office)",
       "6:Office work",
-      "6:Lecture book PDF on the website (at the office)",
+      "6:বিরচন, vocabulary (at the office)",
       "6:Office work",
       "6:Commute & rest",
-      "6:Math practice",
+      "6:Math",
       "6:Break",
-      "6:Lecture book & summary sheet",
+      "6:Lecture book",
       "6:Get ready for bed",
       "0:Wake up",
-      "0:Question bank (yesterday's lecture)",
+      "0:Rest of the lecture book, question bank",
       "0:Commute",
     ]);
   });
@@ -194,12 +192,12 @@ describe("study days run from the office to the next morning's lecture book", ()
   });
 
   it("uses Friday's routine on a holiday", () => {
-    expect(studyCyclesByWeekday(routine, true)).toEqual([15, 15, 15, 15, 15, 15, 15]);
+    expect(studyCyclesByWeekday(routine, true)).toEqual([13, 13, 13, 13, 13, 13, 13]);
   });
 
-  it("keeps 7 cycles on office days and 15 on Friday, 57 a week", () => {
+  it("keeps 7 cycles on office days and 13 on Friday, 55 a week", () => {
     const perDay = studyCyclesByWeekday(routine);
-    expect(perDay).toEqual([7, 7, 7, 7, 7, 15, 7]);
-    expect(perDay.reduce((a, b) => a + b, 0)).toBe(57);
+    expect(perDay).toEqual([7, 7, 7, 7, 7, 13, 7]);
+    expect(perDay.reduce((a, b) => a + b, 0)).toBe(55);
   });
 });

@@ -262,14 +262,14 @@ const TIMETABLE_DAYS = [
   {
     type: "thursday",
     title: "Thursday",
-    note: "Office day · two lectures, no Math",
+    note: "Office day · two lectures",
   },
   {
     type: "off",
     title: "Off day",
-    note: "A holiday that isn't a Friday · two lectures, no weekly exam",
+    note: "A holiday that isn't a Friday · two lectures",
   },
-  { type: "friday", title: "Friday", note: "One lecture · weekly revision and the weekly exam" },
+  { type: "friday", title: "Friday", note: "Mock test · one lecture" },
 ] as const;
 
 /** The printed routine: the times the study sessions (and their pushes) follow. */
@@ -282,8 +282,8 @@ function Timetable() {
         </h2>
         <p className="text-sm text-fg-muted">
           Your phone gets a push {SESSION_LEAD_MIN} minutes before each session, when reminders are
-          on in Settings. Each lecture gets its question bank the next morning and its daily exam
-          that day.
+          on in Settings. Each lecture gets the rest of its book and its question bank the next
+          morning. The daily exam has no fixed time. Sleep is 11:00 pm to 5:00 am.
         </p>
       </div>
       <TimetableDays />
@@ -293,8 +293,8 @@ function Timetable() {
         </h2>
         <p className="text-sm text-fg-muted">
           Used on its own from {formatDay(RAMADAN.from)} to {formatDay(RAMADAN.to)}, pushes
-          included. Up at 4:30 am for sehri, a 30-minute nap at lunch, nothing set from 5:45 to 7:00
-          pm around iftar, asleep by 11:00 pm.
+          included. Up at 4:30 am for sehri, nothing set from 5:45 to 7:00 pm around iftar, asleep
+          by 10:30 pm.
         </p>
       </div>
       <TimetableDays ramadan />

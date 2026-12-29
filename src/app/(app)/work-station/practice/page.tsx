@@ -40,7 +40,11 @@ export default async function PracticePage({ searchParams }: PageProps<"/work-st
     select: { id: true },
   });
   const lectures = plan ? await lecturesOf(user, plan.id, topicIds) : [];
-  const questions = await getPracticeQuestions(user, lectures, count);
+  // "78-200": that part of a lecture's bank, in book order (a morning's share).
+  const rawRange = first(params.r);
+  const range = count === "all" ? /^(\d{1,4})-(\d{1,4})$/.exec(rawRange ?? "") : null;
+  const all = await getPracticeQuestions(user, lectures, count);
+  const questions = range ? all.slice(Math.max(0, Number(range[1]) - 1), Number(range[2])) : all;
   const hrefFor = (c: number | "all") =>
     `/work-station/practice?${new URLSearchParams([
       ...topicIds.map((t) => ["topic", t]),
@@ -67,7 +71,7 @@ export default async function PracticePage({ searchParams }: PageProps<"/work-st
             {title
               ? "Question bank"
               : `${lectures.length} ${lectures.length === 1 ? "topic" : "topics"}`}{" "}
-            · {questions.length} questions
+            · {range ? `questions ${range[1]}–${range[2]}` : `${questions.length} questions`}
           </p>
         </div>
         {lectures.length > 0 ? (
@@ -76,10 +80,10 @@ export default async function PracticePage({ searchParams }: PageProps<"/work-st
               <Link
                 key={c}
                 href={hrefFor(c)}
-                aria-current={c === count ? "page" : undefined}
+                aria-current={c === count && !range ? "page" : undefined}
                 className={cn(
                   "rounded-sm border px-2 py-1",
-                  c === count
+                  c === count && !range
                     ? "border-accent bg-accent/10 text-accent"
                     : "border-border text-fg-muted hover:text-fg",
                 )}

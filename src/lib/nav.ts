@@ -24,6 +24,7 @@ export const STATION_PAGES = [
   { href: "/work-station/routine", label: "Routine" },
   { href: "/work-station/plan", label: "Plan" },
   { href: "/work-station/exams", label: "Exams" },
+  { href: "/work-station/mistakes", label: "Mistakes" },
   { href: "/work-station/archived", label: "Archived" },
 ] as const satisfies readonly NavChild[];
 

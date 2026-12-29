@@ -4,10 +4,11 @@ import { describe, expect, it } from "vitest";
 import {
   EXAM_SPEC,
   MOCK_SPEC,
-  EXAM_WINDOW,
   applyAnswers,
   dailyExamDay,
-  dailyExamDue,
+  archivedQuestions,
+  dailyExamDueDay,
+  pickMockShare,
   examStats,
   markExam,
   parseRecords,
@@ -43,31 +44,103 @@ describe("exam sizes", () => {
   });
 });
 
-describe("daily exam after the morning's lecture book", () => {
-  // Monday's lecture book is read Tuesday 05:30–08:30 (still Monday's study day);
-  // the exam is taken after 08:30, in Tuesday's study day.
-  const days = { today: "2026-12-08", yesterday: "2026-12-07" };
+describe("daily exam, at any time", () => {
+  // Monday's question bank is solved on Tuesday morning; its exam stays open
+  // from then until Wednesday night.
+  const on = (today: string, yesterday: string, dayBefore: string) => ({
+    today,
+    yesterday,
+    dayBefore,
+  });
+  const tuesday = on("2026-12-08", "2026-12-07", "2026-12-06");
+  const wednesday = on("2026-12-09", "2026-12-08", "2026-12-07");
+  const thursday = on("2026-12-10", "2026-12-09", "2026-12-08");
+  const none = new Set<string>();
 
-  it("is taken any time 08:30–23:00", () => {
-    expect(EXAM_WINDOW).toEqual({ startMin: 510, endMin: 1380 });
+  it("stays open through the two study days after the lecture, then closes", () => {
+    expect(dailyExamDueDay(["2026-12-07"], tuesday, none)).toBe("2026-12-07");
+    expect(dailyExamDueDay(["2026-12-07"], wednesday, none)).toBe("2026-12-07");
+    expect(dailyExamDueDay(["2026-12-07"], thursday, none)).toBeNull();
+    expect(dailyExamDueDay([null], tuesday, none)).toBeNull();
   });
 
-  it("covers lectures finished this study day or the one before, without a daily exam", () => {
-    const none = new Set<string>();
-    expect(dailyExamDue("2026-12-07", days, none)).toBe(true);
-    expect(dailyExamDue("2026-12-08", days, none)).toBe(true);
-    expect(dailyExamDue("2026-12-06", days, none)).toBe(false);
-    expect(dailyExamDue(null, days, none)).toBe(false);
-    // Monday's daily exam already taken: Monday's lecture is no longer due.
-    expect(dailyExamDue("2026-12-07", days, new Set(["2026-12-07"]))).toBe(false);
-    expect(dailyExamDue("2026-12-08", days, new Set(["2026-12-07"]))).toBe(true);
+  it("offers the exam that closes first, then the next one", () => {
+    const done = ["2026-12-08", "2026-12-07"];
+    expect(dailyExamDueDay(done, wednesday, none)).toBe("2026-12-07");
+    expect(dailyExamDueDay(done, wednesday, new Set(["2026-12-07"]))).toBe("2026-12-08");
+    expect(dailyExamDueDay(done, wednesday, new Set(done))).toBeNull();
   });
 
   it("counts for the day its lectures were finished", () => {
-    expect(dailyExamDay(days, ["2026-12-07"])).toBe("2026-12-07");
-    expect(dailyExamDay(days, ["2026-12-07", "2026-12-08"])).toBe("2026-12-08");
+    expect(dailyExamDay(wednesday, ["2026-12-07"])).toBe("2026-12-07");
+    expect(dailyExamDay(wednesday, ["2026-12-07", "2026-12-08"])).toBe("2026-12-08");
     // Older lectures picked by hand: today.
-    expect(dailyExamDay(days, ["2026-12-01", null])).toBe("2026-12-08");
+    expect(dailyExamDay(wednesday, ["2026-12-01", null])).toBe("2026-12-09");
+  });
+});
+
+describe("weekly mock questions", () => {
+  const ids = (name: string, n: number) => Array.from({ length: n }, (_, i) => `${name}${i}`);
+  const count = (picked: string[], name: string) =>
+    picked.filter((id) => id.startsWith(name)).length;
+
+  it("asks 20 of 30 from the week and 10 from earlier weeks", () => {
+    const week = ids("w", 50);
+    const earlier = ids("e", 50);
+    const picked = pickMockShare(
+      { week, earlier, all: [...week, ...earlier, ...ids("x", 50)] },
+      new Map(),
+      30,
+    );
+    expect([count(picked, "w"), count(picked, "e"), count(picked, "x")]).toEqual([20, 10, 0]);
+    expect(new Set(picked).size).toBe(30);
+  });
+
+  it("fills up from the week, then from the whole subject", () => {
+    const week = ids("w", 25);
+    const picked = pickMockShare(
+      { week, earlier: [], all: [...week, ...ids("x", 50)] },
+      new Map(),
+      30,
+    );
+    expect([count(picked, "w"), count(picked, "x")]).toEqual([25, 5]);
+    expect(new Set(picked).size).toBe(30);
+  });
+});
+
+describe("archives", () => {
+  const at = (d: number) => new Date(Date.UTC(2027, 0, d));
+  const answer = () => 1;
+  const sheet = (day: number, chosen: Record<string, number | null>) => ({
+    submittedAt: at(day),
+    records: Object.entries(chosen).map(([id, c]) => ({ id, chosen: c })),
+  });
+
+  it("keeps wrong and unanswered questions apart, by the latest answer", () => {
+    const exams = [sheet(1, { a: 0, b: null, c: 1, d: 0 }), sheet(2, { b: 2, d: 1 })];
+    expect(archivedQuestions(exams, answer, new Map())).toEqual({ wrong: ["b", "a"], blank: [] });
+    expect(archivedQuestions(exams.slice(0, 1), answer, new Map())).toEqual({
+      wrong: ["a", "d"],
+      blank: ["b"],
+    });
+  });
+
+  it("drops a question answered correctly in the archive, until it is missed again", () => {
+    const cleared = new Map([["a", at(2)]]);
+    expect(archivedQuestions([sheet(1, { a: 0 })], answer, cleared).wrong).toEqual([]);
+    expect(
+      archivedQuestions([sheet(1, { a: 0 }), sheet(3, { a: null })], answer, cleared).blank,
+    ).toEqual(["a"]);
+  });
+
+  it("ignores exams still running", () => {
+    expect(
+      archivedQuestions(
+        [{ submittedAt: null, records: [{ id: "a", chosen: 0 }] }],
+        answer,
+        new Map(),
+      ).wrong,
+    ).toEqual([]);
   });
 });
 

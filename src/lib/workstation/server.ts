@@ -19,6 +19,8 @@ import {
   topicFinishDays,
   wordsFor,
   WORDS_PER_DAY_BEFORE,
+  P2A_WORDS_FROM,
+  type DatedPlan,
   type PlanItem,
   type PlanSubject,
   type Schedule,
@@ -26,19 +28,27 @@ import {
 import type { ExamKind } from "@/schemas/workstation";
 import {
   MOCK_REVISION_DAYS,
-  REVISION_ONLY_LECTURES,
   REVISION_PLAN,
   SIDE_TRACK_SUBJECTS,
-  VOCAB_TOTAL_WORDS,
-  VOCAB_WORDS_UNTICKED,
   type LecturePart,
 } from "@/lib/workstation/bcs-syllabus";
 import {
-  FRIDAY_MOCKS,
+  BANK_PER_LECTURE,
+  DRILLS,
+  FIRST_MORNING,
   FRIDAY_REVIEW,
+  LECTURE_COUNTS,
   LECTURE_ORDER,
+  MATH_ORDER,
+  P2A_WORDS,
+  P2A_WORDS_PER_DAY,
+  PLAN_FROM,
+  PLAN_MOCKS,
   SET_ASIDE_SUBJECTS,
+  WORD_GROUPS_AGAIN,
+  bankCap,
   inExam,
+  isReread,
 } from "@/lib/workstation/bcs-52-plan";
 import { weeklyProgress, type DayMetrics, type WeekProgress } from "@/lib/workstation/progress";
 import { dayType, studyLoad } from "@/lib/workstation/session-reminders";
@@ -221,7 +231,7 @@ export async function getWorkstationData(
       done: t.doneAt !== null,
       doneDay: t.doneAt ? studyDayKeyOf(t.doneAt, tz) : null,
       spentCycles: spent.get(t.id) ?? 0,
-      revisionOnly: REVISION_ONLY_LECTURES.has(t.title),
+      reread: isReread(t.title),
       book: LECTURE_BOOK_SLICES[t.title]?.chapters ?? null,
       questions: questionCount(
         { subject: s.name, lecture: t.title },
@@ -261,7 +271,10 @@ export async function getWorkstationData(
   const doneToday = cyclesByDay[today] ?? 0;
 
   // Lectures studied today: ticked done today, plus older timer cycles on a lecture.
-  const studiedToday = new Set(mainLectures.filter((t) => t.doneDay === today).map((t) => t.id));
+  // A lecture that is only read again uses up none of the day's lectures.
+  const studiedToday = new Set(
+    mainLectures.filter((t) => t.doneDay === today && !isReread(t.title)).map((t) => t.id),
+  );
   for (const s of sessions) {
     if (s.topicId && !dailyTaskIds.has(s.taskId) && studyDayKeyOf(s.startedAt, tz) === today) {
       studiedToday.add(s.topicId);
@@ -294,6 +307,38 @@ export async function getWorkstationData(
     return out;
   };
 
+  // P2A words: every ticked day from P2A_WORDS_FROM (the video course's words before it are history).
+  const p2aWords = (days: readonly string[]) =>
+    days.filter((d) => d >= P2A_WORDS_FROM).length * P2A_WORDS_PER_DAY;
+  const dated: DatedPlan = {
+    from: PLAN_FROM,
+    lectureCounts: LECTURE_COUNTS,
+    sideHours: 2,
+    sidePractice: "Math practice: wrong answers, one mixed set (2 h)",
+    drills: Object.fromEntries(Object.entries(DRILLS).map(([day, d]) => [day, d.target])),
+    words: { perDay: P2A_WORDS_PER_DAY, again: WORD_GROUPS_AGAIN },
+    bank: {
+      perLecture: BANK_PER_LECTURE,
+      cap: bankCap,
+      opening: FIRST_MORNING,
+      studied: mainLectures.flatMap((t) =>
+        t.doneDay && t.doneDay >= PLAN_FROM && !isReread(t.title)
+          ? [{ day: t.doneDay, topicId: t.id }]
+          : [],
+      ),
+    },
+    solveMock: "Mark the mock, then solve every wrong and unanswered question",
+    reading: FRIDAY_REVIEW,
+  };
+  const withStudied = (sideHoursToday: number, counts: (day: string) => boolean): DatedPlan => ({
+    ...dated,
+    sideHoursToday,
+    bank: { ...dated.bank, studied: dated.bank.studied.filter((x) => counts(x.day)) },
+  });
+  const sideTickedToday = plan.checks.filter(
+    (c) => c.day === today && c.key.startsWith("side:"),
+  ).length;
+
   const planSubjects: PlanSubject[] = subjects.map((s) => ({
     id: s.id,
     name: s.name,
@@ -312,11 +357,10 @@ export async function getWorkstationData(
     holidayCapacityByWeekday: studyCyclesByWeekday(slots, true),
     holidays: plan.holidays,
     restDays: plan.restDays,
-    totalWords: VOCAB_TOTAL_WORDS,
+    totalWords: P2A_WORDS,
     mockRevisionDays: MOCK_REVISION_DAYS,
-    lectureOrder: LECTURE_ORDER,
-    fridayReview: FRIDAY_REVIEW,
-    fridayMocks: FRIDAY_MOCKS,
+    lectureOrder: [...LECTURE_ORDER, ...MATH_ORDER],
+    fridayMocks: PLAN_MOCKS,
     revisionPlan: REVISION_PLAN.map((block) => ({
       days: block.days,
       final: block.final,
@@ -335,11 +379,12 @@ export async function getWorkstationData(
   // What is left, from now on: drives the projections and the days after today.
   const schedule = buildSchedule({
     ...base,
+    dated: withStudied(sideTickedToday, () => true),
     subjects: planSubjects,
     doneToday,
     lecturesDoneToday,
     dailyDoneToday: vocabDays.has(today),
-    vocabWordsDone: VOCAB_WORDS_UNTICKED + wordsOn(wordDays),
+    vocabWordsDone: p2aWords(wordDays),
     weeklyExamDays: daysOf("WEEKLY", true),
     mockDays: daysOf("MOCK", true),
     sideHoursDone: sideHours(() => true),
@@ -361,6 +406,7 @@ export async function getWorkstationData(
     );
     const morning = buildSchedule({
       ...base,
+      dated: withStudied(0, (day) => day < today),
       subjects: planSubjects.map((s) => ({
         ...s,
         topics: s.topics.map((t) => (doneTodayIds.has(t.id) ? { ...t, done: false } : t)),
@@ -371,7 +417,7 @@ export async function getWorkstationData(
       doneToday: 0,
       lecturesDoneToday: 0,
       dailyDoneToday: false,
-      vocabWordsDone: VOCAB_WORDS_UNTICKED + wordsOn(wordDays.filter((d) => d !== today)),
+      vocabWordsDone: p2aWords(wordDays.filter((d) => d !== today)),
       weeklyExamDays: daysOf("WEEKLY", false),
       mockDays: daysOf("MOCK", false),
       sideHoursDone: sideHours((day) => day !== today),
@@ -406,6 +452,7 @@ export async function getWorkstationData(
   );
   const baseline = buildSchedule({
     ...base,
+    dated: withStudied(0, (day) => before(day)),
     subjects: planSubjects.map((s) => ({
       ...s,
       finalDone: finished.some(
@@ -419,7 +466,7 @@ export async function getWorkstationData(
     doneToday: 0,
     lecturesDoneToday: 0,
     dailyDoneToday: false,
-    vocabWordsDone: VOCAB_WORDS_UNTICKED + wordsOn(wordDays.filter(before)),
+    vocabWordsDone: p2aWords(wordDays.filter(before)),
     weeklyExamDays: finished.filter((e) => e.kind === "WEEKLY" && before(e.day)).map((e) => e.day),
     mockDays: finished.filter((e) => e.kind === "MOCK" && before(e.day)).map((e) => e.day),
     sideHoursDone: sideHours((day) => before(day)),
@@ -454,6 +501,8 @@ export async function getWorkstationData(
     const kind = c.key.split(":")[0];
     if (
       kind === "side" ||
+      kind === "drill" ||
+      kind === "reading" ||
       kind === "revision" ||
       kind === "weekly-revision" ||
       kind === "subject-revision"
@@ -482,10 +531,7 @@ export async function getWorkstationData(
   );
   for (const d of baseline.days) {
     const topics = d.items.filter((i) => i.kind === "topic").length;
-    const words = d.items
-      .filter((i) => i.kind === "daily")
-      .map((i) => i.label.match(/^Words (\d+)–(\d+)/))
-      .reduce((n, m) => n + (m ? Number(m[2]) - Number(m[1]) + 1 : 0), 0);
+    const words = d.items.reduce((n, i) => n + (i.words ?? 0), 0);
     plannedMetrics.set(d.day, {
       lectures: topics,
       mathHours: d.items.filter((i) => i.kind === "side").length,

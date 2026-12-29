@@ -7,6 +7,7 @@ import type { CurrentUser } from "@/lib/auth";
 import { toLocalDateTimeInput, type WeekStart } from "@/lib/dates";
 import { DIGEST_KIND, digestDue, officeDigest } from "@/lib/office";
 import { getOfficeData } from "@/lib/office-server";
+import { addDays } from "@/lib/planner";
 import { prisma } from "@/lib/prisma";
 import { sendPush, type PushPayload } from "@/lib/push";
 import {
@@ -30,6 +31,7 @@ import {
 /** Today's reminder context from the Study Station data. */
 export function reminderContext(data: WorkstationData): ReminderContext {
   const today = data.now.dayKey;
+  const closing = addDays(today, -2);
   const day = data.schedule.days.find((d) => d.day === today);
   const phase: ReminderContext["phase"] =
     today < data.plan.startDay || !day
@@ -44,7 +46,9 @@ export function reminderContext(data: WorkstationData): ReminderContext {
     weekday: data.now.weekday,
     phase,
     items: data.today,
-    dailyExamTaken: data.exams.some((e) => e.kind === "DAILY" && e.day === today),
+    dailyExamCloses:
+      data.subjects.some((s) => s.topics.some((t) => t.doneDay === closing && t.questions > 0)) &&
+      !data.exams.some((e) => e.kind === "DAILY" && e.day === closing),
     bufferDays: data.schedule.bufferDays,
     week: week
       ? { done: week.done, plannedToDate: week.plannedToDate, planned: week.planned }
@@ -138,7 +142,7 @@ export async function runReminders(at = new Date()): Promise<RunResult> {
 /**
  * Pushes SESSION_LEAD_MIN minutes before each study session of the day's
  * timetable. The plan is read as it will be when the session starts, so the
- * 5:20 am question bank and the 8:30 am exams find the right study day.
+ * morning question bank and the 8:30 am exams find the right study day.
  */
 async function sendSessionReminders(user: CurrentUser, at: Date) {
   const start = new Date(at.getTime() + SESSION_LEAD_MIN * 60_000);

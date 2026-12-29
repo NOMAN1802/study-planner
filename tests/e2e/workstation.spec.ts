@@ -41,18 +41,19 @@ test.describe("work-station", () => {
     // Today: vocabulary first, then the first English lectures.
     await expect(page.getByRole("heading", { name: "Today's study" })).toBeVisible();
     const items = page.getByTestId("ws-item");
-    // Vocabulary: 4 new words a day (5 on Saturday, revision on Friday), a 30-minute office session.
+    // Vocabulary: 4 new words a day (5 on Saturday, revision on Friday).
     await expect(items.first()).toContainText(
       /(Words 1–[45]|Vocabulary revision) · Vocabulary 01: Part 1/,
     );
-    await expect(items.first()).toContainText("9:00–9:30 am · at the office");
+    // Office days 4:10 pm, Thursday 10:20 am, Friday 9:10 am.
+    await expect(items.first()).toContainText(/4:10–4:30 pm|10:20–10:30 am|9:10–9:30 am/);
     // The word day links to the vocabulary lecture behind it.
     await expect(items.first().getByRole("link", { name: /^Lecture/ })).toHaveAttribute(
       "href",
       "https://youtu.be/7EP3Cj57e40",
     );
     await expect(items.first().getByTestId("ws-book")).toBeVisible();
-    // The Math track: 2 hours (an office hour first; the routine hour ends the day).
+    // The Math track: 2 hours in the evening.
     const math = items.filter({ hasText: "গণিত ০১" });
     await expect(math).toHaveCount(2);
     await expect(math.first()).toContainText("hour 1 of 6");
@@ -64,8 +65,8 @@ test.describe("work-station", () => {
       "href",
       /^\/work-station\/book\/[0-9a-f-]+$/,
     );
-    await expect(page.getByTestId("ws-today-cycles")).toHaveText(/^0\/(7|15)$/);
-    await expect(page.getByTestId("ws-week-cycles")).toHaveText("0/57");
+    await expect(page.getByTestId("ws-today-cycles")).toHaveText(/^0\/(7|13)$/);
+    await expect(page.getByTestId("ws-week-cycles")).toHaveText("0/55");
     await expect(page.getByTestId("ws-buffer")).toHaveText(/^[+-]\d+$/);
 
     // Sections are pages in a sidebar dropdown under Study Station.
@@ -75,10 +76,10 @@ test.describe("work-station", () => {
     await expect(page.getByRole("link", { name: "Routine", exact: true })).toBeHidden();
     await station.click();
 
-    // Routine: 57 cycles a week.
+    // Routine: 55 cycles a week.
     await page.getByRole("link", { name: "Routine", exact: true }).click();
     await expect(page).toHaveURL(/\/work-station\/routine$/);
-    await expect(page.getByTestId("ws-routine-total")).toHaveText("57");
+    await expect(page.getByTestId("ws-routine-total")).toHaveText("55");
     await expect(page.getByTestId("ws-routine-day")).toHaveCount(7);
 
     // Subjects: 9 in order + daily vocabulary; mark a lecture done.
@@ -312,7 +313,7 @@ test.describe("work-station", () => {
     await lecture.getByRole("checkbox", { name: "Mark Lit 01: Literary Terms as done" }).check();
     await saved;
     // A lecture counts its planned 2 hours.
-    await expect(page.getByTestId("ws-today-cycles")).toHaveText(/^2\/(7|15)$/);
+    await expect(page.getByTestId("ws-today-cycles")).toHaveText(/^2\/(7|13)$/);
     await expect(lecture).toHaveAttribute("data-done", "true");
     // Ticked items stay on the list.
     await page.reload();

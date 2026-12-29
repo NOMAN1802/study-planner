@@ -15,10 +15,10 @@ vi.mock("@/actions/workstation", () => ({
 const slots: WsSlot[] = defaultRoutine().map((s, i) => ({ ...s, id: `slot-${i}` }));
 
 describe("RoutineTab", () => {
-  it("shows 57 cycles a week with 7 on office days and 15 on Friday", () => {
+  it("shows 55 cycles a week with 7 on office days and 13 on Friday", () => {
     render(<RoutineTab slots={slots} />);
-    expect(screen.getByTestId("ws-routine-total")).toHaveTextContent("57");
-    expect(screen.getByText("(target 57)")).toBeInTheDocument();
+    expect(screen.getByTestId("ws-routine-total")).toHaveTextContent("55");
+    expect(screen.getByText("(target 55)")).toBeInTheDocument();
     const days = screen.getAllByTestId("ws-routine-day");
     expect(days.map((d) => within(d).getByRole("heading").textContent)).toEqual([
       "Saturday",
@@ -30,11 +30,9 @@ describe("RoutineTab", () => {
       "Friday",
     ]);
     expect(within(days[0]).getByText("7 cycles")).toBeInTheDocument();
-    expect(within(days[6]).getByText("15 cycles")).toBeInTheDocument();
-    // The office slots: the lecture video and the book PDF, on the website.
-    expect(
-      within(days[0]).getByText("Lecture video on the website (at the office, 1.25×)"),
-    ).toBeInTheDocument();
+    expect(within(days[6]).getByText("13 cycles")).toBeInTheDocument();
+    // The office slots: the lecture video, then বিরচন and vocabulary.
+    expect(within(days[0]).getByText("Lecture video (at the office)")).toBeInTheDocument();
     expect(within(days[0]).getAllByText("Office").length).toBeGreaterThanOrEqual(1);
   });
 
@@ -51,22 +49,20 @@ describe("RoutineTab", () => {
       ...["Saturday to Wednesday", "Thursday", "Off day", "Friday"],
       ...["Saturday to Wednesday", "Thursday", "Off day", "Friday"],
     ]);
-    expect(within(timetable).getByText("9:15–10:45 pm")).toBeInTheDocument();
-    expect(
-      within(timetable).getAllByText("Lecture video on the website, at the office, 1.25× speed"),
-    ).toHaveLength(2);
-    expect(within(timetable).getAllByText("Daily exam, 20 questions")).toHaveLength(4);
-    expect(within(timetable).getAllByText("Sat 5:20–8:20 am")).toHaveLength(2);
+    expect(within(timetable).getAllByText("9:10–10:15 pm")).toHaveLength(4);
+    expect(within(timetable).getAllByText("9:00–10:30 am")).toHaveLength(2);
+    expect(within(timetable).getAllByText(/^Daily exam, 20 questions/)).toHaveLength(8);
+    expect(within(timetable).getAllByText("Sat 6:20–8:20 am")).toHaveLength(2);
   });
 
-  it("warns when the week no longer adds up to 57", () => {
+  it("warns when the week no longer adds up to 55", () => {
     render(
       <RoutineTab
-        slots={slots.filter((s) => !(s.weekday === 5 && s.label === "Weekly revision"))}
+        slots={slots.filter((s) => !(s.weekday === 5 && s.label === "Mock test, mark it"))}
       />,
     );
     expect(screen.getByTestId("ws-routine-total")).toHaveTextContent("53");
-    expect(screen.getByText("· target is 57")).toBeInTheDocument();
+    expect(screen.getByText("· target is 55")).toBeInTheDocument();
   });
 
   it("opens an add-slot form for a day", () => {

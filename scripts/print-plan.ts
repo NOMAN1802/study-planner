@@ -6,19 +6,11 @@ import { join, resolve } from "node:path";
 import { parseLocalDateTime } from "@/lib/dates";
 import { addDays, weekdayOf } from "@/lib/planner";
 import { prisma } from "@/lib/prisma";
-import {
-  REVISION_ONLY_LECTURES,
-  REVISION_PLAN,
-  SIDE_TRACK_SUBJECTS,
-  VOCAB_TOTAL_WORDS,
-} from "@/lib/workstation/bcs-syllabus";
+import { REVISION_PLAN, SIDE_TRACK_SUBJECTS } from "@/lib/workstation/bcs-syllabus";
+import { P2A_WORDS, isReread } from "@/lib/workstation/bcs-52-plan";
 import { EXAM_SPEC } from "@/lib/workstation/exam";
 import { FRIDAY, THURSDAY } from "@/lib/workstation/routine";
-import {
-  SIDE_LECTURE_HOURS,
-  topicFinishDays,
-  wordsFor,
-} from "@/lib/workstation/schedule";
+import { SIDE_LECTURE_HOURS, topicFinishDays, wordsFor } from "@/lib/workstation/schedule";
 import { getWorkstationData } from "@/lib/workstation/server";
 import {
   TIMETABLE,
@@ -149,7 +141,6 @@ async function main() {
 
   const s = data.schedule;
   const subjectName = new Map(data.subjects.map((x) => [x.id, x.name]));
-  const isMath = (id?: string) => SIDE_TRACK_SUBJECTS.has(subjectName.get(id ?? "") ?? "");
   const short = (id?: string) => {
     const n = subjectName.get(id ?? "") ?? "";
     return SHORT[n] ?? n;
@@ -194,7 +185,7 @@ async function main() {
 
   // ---------- Key dates ----------
   const lastLecture = lectureSubjects
-    .flatMap((x) => x.topics.filter((t) => !REVISION_ONLY_LECTURES.has(t.title)).map(finishOf))
+    .flatMap((x) => x.topics.filter((t) => !isReread(t.title)).map(finishOf))
     .filter((v): v is string => Boolean(v))
     .sort()
     .at(-1);
@@ -420,7 +411,7 @@ async function main() {
     .map((x) => {
       const f = finals.get(x.id);
       const last = x.topics
-        .filter((t) => !REVISION_ONLY_LECTURES.has(t.title))
+        .filter((t) => !isReread(t.title))
         .map(finishOf)
         .filter((v): v is string => Boolean(v))
         .sort()
@@ -441,7 +432,7 @@ async function main() {
     const extra = b.subjects.flatMap((name) => {
       const x = data.subjects.find((y) => y.name === name);
       return (x?.topics ?? [])
-        .filter((t) => REVISION_ONLY_LECTURES.has(t.title) && !t.done)
+        .filter((t) => isReread(t.title) && !t.done)
         .map((t) => shortTitle(t.title));
     });
     const label =
@@ -471,13 +462,7 @@ async function main() {
 
   // ---------- Summary ----------
   const left = lectureSubjects
-    .map(
-      (x) =>
-        [
-          x,
-          x.topics.filter((t) => !t.done && !REVISION_ONLY_LECTURES.has(t.title)).length,
-        ] as const,
-    )
+    .map((x) => [x, x.topics.filter((t) => !t.done && !isReread(t.title)).length] as const)
     .filter(([, k]) => k > 0);
   const leftTotal = left.reduce((m, [, k]) => m + k, 0);
   const done = lectureSubjects.flatMap((x) => x.topics.filter((t) => t.done));
@@ -486,7 +471,7 @@ async function main() {
   for (const d of s.days) {
     const m = d.items.find((i) => i.kind === "daily")?.label.match(/^Words \d+–(\d+)/);
     if (m) words = Number(m[1]);
-    if (words >= VOCAB_TOTAL_WORDS) {
+    if (words >= P2A_WORDS) {
       vocabEnd = d.day;
       break;
     }
@@ -548,7 +533,7 @@ async function main() {
     )}.<br>One a day from Saturday to Wednesday, two on Thursdays, one on a Friday, two on each off day, none on a rest day. The last lecture falls on <b>${lastLecture ? fmt(lastLecture) : "–"}</b>, ${spareText}.</td></tr>
 <tr><td>Math + Mental Ability</td><td>${mathSubject?.topics.length ?? 0} lectures of ${SIDE_LECTURE_HOURS} hours, ${mathSubject?.topics.filter((t) => t.done).length ?? 0} done. Two hours a day, none on Thursdays, three on Fridays, four on off days. Finished <b>${mathEnd ? fmt(mathEnd) : "–"}</b>.</td></tr>
 ${changes ? `<tr><td>Changes, ${dm(today)}</td><td>${esc(changes)}</td></tr>` : ""}
-<tr><td>Vocabulary</td><td>${VOCAB_TOTAL_WORDS} words. Five new words every day from 30 Dec.${vocabEnd ? ` All words learned by <b>${fmt(vocabEnd)}</b>.` : ""}</td></tr>
+<tr><td>Vocabulary</td><td>${P2A_WORDS} words. Seven new words every day from 30 Dec.${vocabEnd ? ` All words learned by <b>${fmt(vocabEnd)}</b>.` : ""}</td></tr>
 <tr><td>Off days</td><td>${plan.holidays.map(dm).join(", ") || "–"}</td></tr>
 <tr><td>Rest days</td><td>${plan.restDays.length > 0 ? `${plan.restDays.map(fmt).join(", ")}. No study at all: the plan moves on a day.` : "None. A rest day has no study at all and moves the plan on a day."}</td></tr>
 </table></section>

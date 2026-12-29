@@ -9,7 +9,11 @@ vi.mock("@/actions/exam", () => ({
 
 describe("ExamStart", () => {
   it("starts a full mock, or a half one, with the size picked", async () => {
-    render(<ExamStart choices={{ topics: [], finals: [], bankSize: 10, inProgress: null }} />);
+    render(
+      <ExamStart
+        choices={{ topics: [], finals: [], bankSize: 10, inProgress: null, dailyClosesOn: null }}
+      />,
+    );
     const mock = within(screen.getByTestId("exam-start-mock"));
     expect(mock.getByText(/^150 questions · 90 min · 30 each/)).toBeInTheDocument();
     fireEvent.change(mock.getByLabelText("Paper"), { target: { value: "HALF" } });

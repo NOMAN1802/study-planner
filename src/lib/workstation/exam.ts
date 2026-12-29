@@ -6,7 +6,7 @@
  * | Daily         | 20        | 15 min | topics picked (default: lectures just finished)    |
  * | Weekly        | 50        | 30 min | topics picked (default: lectures done this week)   |
  * | Subject final | 100       | 60 min | every lecture of the subject                       |
- * | Mock          | 150 or 75 | 90, 45 | the five subjects of the exam, equally (lectures done) |
+ * | Mock          | 150 or 75 | 90, 45 | the five subjects equally, mostly this week's lectures |
  *
  * Practice exams (any topics, no timer, checked as you go) are never saved, so
  * only real exams reach Exams and the dashboard.
@@ -33,38 +33,36 @@ export const MOCK_SPEC: Record<MockSize, { questions: number; minutes: number }>
   HALF: { questions: 75, minutes: 45 },
 };
 
-/**
- * Exams are taken at any time in this local window (08:30–23:00), after the
- * morning's lecture book. Shown as guidance; nothing is blocked outside it.
- */
-export const EXAM_WINDOW = { startMin: 8 * 60 + 30, endMin: 23 * 60 } as const;
+/** The study days a daily exam can still be about. */
+export type ExamDays = { today: string; yesterday: string; dayBefore: string };
 
 /**
- * A lecture's book is finished the next morning, before the study day turns at
- * 08:30, so its daily exam is taken in the following study day. A lecture is
- * due for the daily exam when it was finished in this study day or the one
- * before, and that day has no daily exam yet.
+ * The study day whose lectures are due for the daily exam. A day's question
+ * bank is solved the next morning; from then the exam is open, at any time,
+ * until the night of the day after. So a day stays open through the two study
+ * days that follow it, and the oldest open one (the first to close) comes first.
  */
-export function dailyExamDue(
-  doneDay: string | null,
-  days: { today: string; yesterday: string },
+export function dailyExamDueDay(
+  doneDays: Iterable<string | null>,
+  days: ExamDays,
   dailyExamDays: ReadonlySet<string>,
-): boolean {
-  if (doneDay !== days.today && doneDay !== days.yesterday) return false;
-  return !dailyExamDays.has(doneDay);
+): string | null {
+  const done = new Set(doneDays);
+  return (
+    [days.dayBefore, days.yesterday, days.today].find(
+      (d) => done.has(d) && !dailyExamDays.has(d),
+    ) ?? null
+  );
 }
 
 /**
  * The study day a daily exam counts for: the latest study day its lectures were
- * finished in, when that is this study day or the one before; otherwise today.
+ * finished in, when a daily exam can still be about it; otherwise today.
  */
-export function dailyExamDay(
-  days: { today: string; yesterday: string },
-  doneDays: readonly (string | null)[],
-): string {
-  if (doneDays.includes(days.today)) return days.today;
-  if (doneDays.includes(days.yesterday)) return days.yesterday;
-  return days.today;
+export function dailyExamDay(days: ExamDays, doneDays: readonly (string | null)[]): string {
+  return (
+    [days.today, days.yesterday, days.dayBefore].find((d) => doneDays.includes(d)) ?? days.today
+  );
 }
 
 export const MARK_CORRECT = 1;
@@ -185,6 +183,70 @@ export function pickQuestions(
     0,
     Math.max(0, count),
   );
+}
+
+/** Of a subject's questions in a weekly mock, the share from the week's lectures. */
+export const MOCK_WEEK_SHARE = 2 / 3;
+
+/**
+ * One subject's questions of a mock test: up to MOCK_WEEK_SHARE from the
+ * week's lectures, the rest from earlier ones (more of either when the other
+ * runs short), and from the whole subject only when both are too few.
+ */
+export function pickMockShare(
+  pools: { week: readonly string[]; earlier: readonly string[]; all: readonly string[] },
+  history: QuestionHistory,
+  share: number,
+  random: () => number = Math.random,
+): string[] {
+  const picked = pickQuestions(pools.week, history, Math.round(share * MOCK_WEEK_SHARE), random);
+  for (const pool of [pools.earlier, pools.week, pools.all]) {
+    const taken = new Set(picked);
+    picked.push(
+      ...pickQuestions(
+        pool.filter((id) => !taken.has(id)),
+        history,
+        share - picked.length,
+        random,
+      ),
+    );
+  }
+  return picked;
+}
+
+export type ArchiveKind = "wrong" | "blank";
+
+/**
+ * The archives: every question whose latest real exam answer was wrong, or
+ * left blank. Answering it correctly afterwards (in a later exam, or in the
+ * archive itself: `clearedAt`) takes it out again. Newest exam first.
+ */
+export function archivedQuestions(
+  exams: readonly { submittedAt: Date | null; records: readonly AnswerRecord[] }[],
+  answerOf: (id: string) => number | undefined,
+  clearedAt: ReadonlyMap<string, Date>,
+): Record<ArchiveKind, string[]> {
+  const latest = new Map<string, { at: Date; kind: ArchiveKind | null }>();
+  const submitted = exams
+    .flatMap((e) => (e.submittedAt ? [{ at: e.submittedAt, records: e.records }] : []))
+    .sort((a, b) => a.at.getTime() - b.at.getTime());
+  for (const { at, records } of submitted) {
+    for (const r of records) {
+      const answer = answerOf(r.id);
+      if (answer === undefined) continue;
+      latest.set(r.id, {
+        at,
+        kind: r.chosen === null ? "blank" : r.chosen === answer ? null : "wrong",
+      });
+    }
+  }
+  const out: Record<ArchiveKind, string[]> = { wrong: [], blank: [] };
+  const newestFirst = [...latest].sort((a, b) => b[1].at.getTime() - a[1].at.getTime());
+  for (const [id, { at, kind }] of newestFirst) {
+    const cleared = clearedAt.get(id);
+    if (kind && !(cleared && cleared > at)) out[kind].push(id);
+  }
+  return out;
 }
 
 /** A lecture as the question bank names it: subject and lecture titles. */

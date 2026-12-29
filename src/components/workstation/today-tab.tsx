@@ -25,6 +25,7 @@ import {
   studyCyclesByWeekday,
   weekCycles,
 } from "@/lib/workstation/routine";
+import { DRILLS } from "@/lib/workstation/bcs-52-plan";
 import type { PlanItem } from "@/lib/workstation/schedule";
 import { weekdayOf } from "@/lib/planner";
 import {
@@ -68,6 +69,11 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
 
   // The day's timetable (the printed routine for an office day, an off day, a
   // Friday, a revision day): when each item is studied.
+  // The day's বিরচন list opens in the lecture book, on its page.
+  const drill = DRILLS[now.dayKey];
+  const drillTopic = drill
+    ? subjects.flatMap((s) => s.topics).find((t) => t.title === drill.book && t.book)
+    : undefined;
   const type = dayType({
     day: now.dayKey,
     phase:
@@ -88,9 +94,7 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
   const inDay = (min: number) => (min < DAY_START_MIN ? min + 24 * 60 : min);
   const lengthOf = (x: { startMin: number; endMin: number }) => hoursLabel(x.endMin - x.startMin);
   const linesOf = (x: PlannedSession, its: readonly PlanItem[]) =>
-    x.kind === "exams"
-      ? [...dailyExamsDue.map((l) => `Daily exam: ${l}`), ...x.items.map((n) => its[n].label)]
-      : x.items.map((n) => its[n].label);
+    x.kind === "exams" ? dailyExamsDue : x.items.map((n) => its[n].label);
   const asSlot = (x: PlannedSession, its: readonly PlanItem[]): NowNextSession => ({
     title: x.title,
     startMin: x.startMin,
@@ -143,7 +147,7 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
     ? items.flatMap((item, n) => {
         if (item.kind !== "topic" || !item.topicId) return [];
         const topicDone = item.done === true;
-        const qbankItem = items.findIndex((i) => i.kind === "revision");
+        const qbank = items.filter((i) => i.kind === "revision");
         const step = (label: string, x: PlannedSession | undefined, done: boolean): ChainStep[] =>
           x ? [{ label, time: span(x), state: done ? "done" : isNow(x) ? "now" : "todo" }] : [];
         const at = (kind: string) =>
@@ -152,10 +156,14 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
         const steps: ChainStep[] = [
           ...step("Video", at("video"), topicDone),
           ...step("Book", at("book"), topicDone),
-          ...step("Question bank", at("qbank"), qbankItem >= 0 && items[qbankItem].done === true),
+          ...step(
+            "Question bank",
+            at("qbank"),
+            qbank.length > 0 && qbank.every((i) => i.done === true),
+          ),
           {
             label: "Daily exam",
-            time: "next day 8:30 am–11 pm",
+            time: "any time after it, until you sleep the day after",
             state: topicDone && !dueIds.has(item.topicId) ? "done" : "todo",
           },
         ];
@@ -310,10 +318,39 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
                       <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-fg-muted">
                         <span>{KIND_TEXT[item.kind]}</span>
                         <span className="font-mono tabular-nums">
-                          {times[i] ||
-                            (item.kind === "daily" ? "30 min" : plural(item.cycles, "hour"))}
-                          {item.kind === "daily" ? " · at the office" : ""}
+                          {times[i] || (item.cycles === 0 ? "" : plural(item.cycles, "hour"))}
                         </span>
+                        {item.kind === "drill" && drill && drillTopic ? (
+                          <a
+                            href={`/work-station/book/${drillTopic.id}#page=${drill.page}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-accent hover:underline"
+                          >
+                            Open the list (page {drill.page})
+                          </a>
+                        ) : null}
+                        {item.kind === "revision" && topic ? (
+                          <Link
+                            href={`/work-station/practice?${new URLSearchParams({
+                              topic: topic.id,
+                              n: "all",
+                              from: "today",
+                              ...(item.range ? { r: `${item.range.from}-${item.range.to}` } : {}),
+                            }).toString()}`}
+                            className="text-accent hover:underline"
+                          >
+                            Solve
+                          </Link>
+                        ) : null}
+                        {item.kind === "weekly-revision" || /archive/i.test(item.label) ? (
+                          <Link
+                            href="/work-station/mistakes"
+                            className="text-accent hover:underline"
+                          >
+                            Mistakes
+                          </Link>
+                        ) : null}
                         {topic &&
                         (item.kind === "topic" || item.kind === "daily" || item.kind === "side") ? (
                           <LectureLinks
@@ -383,12 +420,14 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
             <ol className="flex flex-col gap-1 p-3" aria-label="Today's routine">
               {sessions.map((x) => {
                 const isNow =
-                  inDay(x.startMin) <= inDay(now.minute) && inDay(now.minute) < inDay(x.endMin);
+                  x.kind !== "exams" &&
+                  inDay(x.startMin) <= inDay(now.minute) &&
+                  inDay(now.minute) < inDay(x.endMin);
                 const done = started && x.items.length > 0 && x.items.every((n) => items[n].done);
                 const lines = linesOf(x, items);
                 return (
                   <li
-                    key={x.startMin}
+                    key={`${x.startMin}-${x.kind}`}
                     className={cn(
                       "rounded-sm border px-3 py-2",
                       isNow ? "border-mark bg-mark-soft" : "border-transparent",
@@ -411,9 +450,13 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
                         ) : null}
                       </span>
                       <span className="shrink-0 font-mono text-xs text-fg-muted tabular-nums">
-                        {clock(x.startMin)}–{clock(x.endMin)}
-                        {x.kind === "exams" ? null : (
-                          <span className="ml-1.5 text-fg-subtle">· {lengthOf(x)}</span>
+                        {x.kind === "exams" ? (
+                          "any time"
+                        ) : (
+                          <>
+                            {clock(x.startMin)}–{clock(x.endMin)}
+                            <span className="ml-1.5 text-fg-subtle">· {lengthOf(x)}</span>
+                          </>
                         )}
                       </span>
                     </div>

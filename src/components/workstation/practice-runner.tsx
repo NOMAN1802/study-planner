@@ -19,15 +19,27 @@ export type PracticeQuestion = {
 /**
  * Practice: no timer, each answer is checked as soon as it is chosen (with the
  * explanation), and nothing is saved — results never reach Exams or the dashboard.
+ * In an archive (`onAnswer`), a correct answer takes the question out of it.
  */
 export function PracticeRunner({
   questions,
   again,
+  onAnswer,
 }: {
   questions: PracticeQuestion[];
   /** Link to a fresh practice on the same topics. */
   again: string;
+  /** Archives: records each answer. */
+  onAnswer?: (questionId: string, chosen: number) => Promise<{ error?: string }>;
 }) {
+  const [error, setError] = useState<string | null>(null);
+  const choose = (id: string, j: number) => {
+    setChosen((prev) => ({ ...prev, [id]: j }));
+    if (!onAnswer) return;
+    onAnswer(id, j)
+      .then((r) => setError(r.error ?? null))
+      .catch(() => setError("Could not save that answer. Check your connection."));
+  };
   const [chosen, setChosen] = useState<Record<string, number>>({});
   const answered = questions.filter((q) => chosen[q.id] !== undefined);
   const correct = answered.filter((q) => chosen[q.id] === q.answer).length;
@@ -39,7 +51,16 @@ export function PracticeRunner({
       <div className="sticky top-0 z-10 -mx-1 flex flex-wrap items-center justify-between gap-3 rounded-sm border border-border bg-surface px-4 py-3 shadow-sm">
         <div>
           <h2 className="font-display text-base font-medium tracking-tight">Practice</h2>
-          <p className="text-xs text-fg-muted">No timer · not saved · checked as you go</p>
+          <p className="text-xs text-fg-muted">
+            {onAnswer
+              ? "No timer · a correct answer leaves this list"
+              : "No timer · not saved · checked as you go"}
+          </p>
+          {error ? (
+            <p role="alert" className="text-xs text-danger">
+              {error}
+            </p>
+          ) : null}
         </div>
         <p
           className="font-mono text-sm tabular-nums"
@@ -77,7 +98,7 @@ export function PracticeRunner({
                         type="button"
                         disabled={done}
                         aria-pressed={isMine}
-                        onClick={() => setChosen((prev) => ({ ...prev, [q.id]: j }))}
+                        onClick={() => choose(q.id, j)}
                         className={cn(
                           "flex items-start gap-2 rounded-sm border px-3 py-2 text-left text-sm transition-colors",
                           !done && "border-border hover:border-border-strong",
@@ -136,13 +157,22 @@ export function PracticeRunner({
             Practice finished
           </h2>
           <p className="mt-1 text-sm text-fg-muted">
-            {correct}/{questions.length} correct · would score{" "}
-            {formatScore(correct * MARK_CORRECT + wrong * MARK_WRONG)} in a real exam. Not saved.
+            {correct}/{questions.length} correct
+            {onAnswer
+              ? `. ${correct} left this list, ${wrong} stay in it.`
+              : ` · would score ${formatScore(correct * MARK_CORRECT + wrong * MARK_WRONG)} in a real exam. Not saved.`}
           </p>
           <div className="mt-3 flex gap-3 text-sm">
-            <Link href={again} className="font-medium text-accent hover:underline">
-              New questions, same topics
-            </Link>
+            {onAnswer ? (
+              // A full load: the same URL would keep the answers already chosen.
+              <a href={again} className="font-medium text-accent hover:underline">
+                Reload the list
+              </a>
+            ) : (
+              <Link href={again} className="font-medium text-accent hover:underline">
+                New questions, same topics
+              </Link>
+            )}
             <Link href="/work-station/exams" className="text-fg-muted hover:text-fg">
               Back to exams
             </Link>

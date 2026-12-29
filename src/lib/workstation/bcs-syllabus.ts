@@ -39,25 +39,6 @@ export const VOCABULARY_LECTURES: readonly SyllabusTopic[] = [
  */
 export const SIDE_TRACK_SUBJECTS: ReadonlySet<string> = new Set(["Math + Mental Ability"]);
 
-/**
- * Lectures studied in their subject's revision days (REVISION_PLAN) instead of
- * in the lecture order: short or practice-only sessions.
- */
-export const REVISION_ONLY_LECTURES: ReadonlySet<string> = new Set([
-  "Grammar 17: Spelling",
-  "সাহিত্য ১৪: বাংলা সাহিত্যের প্রশ্ন সলভ সেশন-১",
-  "সাহিত্য ১৫: বাংলা সাহিত্যের প্রশ্ন সলভ সেশন-২",
-  "সাহিত্য ১৬: বাংলা সাহিত্যের প্রশ্ন সলভ সেশন-৩",
-]);
-
-/** Vocabulary words in all (the last lecture covers fewer). */
-export const VOCAB_TOTAL_WORDS = 420;
-/**
- * Words learned but never ticked in the app: the user had 28 by 23 Dec 2026,
- * the ticked days count 12. Added to the words done.
- */
-export const VOCAB_WORDS_UNTICKED = 16;
-
 export type RevisionBlock = {
   /** Named as in BCS_SYLLABUS; two or more share the day. */
   subjects: readonly string[];
@@ -75,29 +56,27 @@ export type RevisionBlock = {
  * (Special) on (assumed) Friday 19 Mar. Eid is expected on day 5, 10 Mar.
  */
 export const REVISION_PLAN: readonly RevisionBlock[] = [
-  // Catch-up: anything still open comes first.
-  { subjects: ["English Literature + Grammar", "Math + Mental Ability"], days: 1 },
-  { subjects: ["English Literature + Grammar"], days: 1, final: true },
   { subjects: ["Bangla Literature + Grammar"], days: 1 },
-  { subjects: ["International Affairs"], days: 1, final: true },
-  { subjects: [], days: 1, label: "Eid: vocabulary only", cycles: 0 },
-  { subjects: ["Bangladesh Affairs"], days: 1, final: true },
-  { subjects: ["Math + Mental Ability"], days: 1, final: true },
+  { subjects: ["English Literature + Grammar"], days: 1, final: true },
   { subjects: ["Bangla Literature + Grammar"], days: 1, final: true },
-  { subjects: ["English Literature + Grammar"], days: 1 },
-  { subjects: ["Bangladesh Affairs", "International Affairs"], days: 1 },
-  { subjects: ["Math + Mental Ability", "Bangla Literature + Grammar"], days: 1 },
-  { subjects: [], days: 1, label: "Wrong answers from mocks 1 to 5" },
+  { subjects: ["Bangladesh Affairs"], days: 1, final: true },
+  { subjects: [], days: 1, label: "Eid: vocabulary only", cycles: 0 },
+  { subjects: ["International Affairs"], days: 1, final: true },
+  { subjects: [], days: 1, label: "Solve the mock, then the Math formulas" },
+  { subjects: ["Math + Mental Ability"], days: 1, final: true },
+  { subjects: [], days: 1, label: "Recent events, then your two weakest subjects" },
+  { subjects: [], days: 1, label: "Archive: wrong answers, all subjects" },
+  { subjects: [], days: 1, label: "Solve the mock, then the archive of unanswered questions" },
+  { subjects: [], days: 1, label: "Constitution, organizations, Math formulas" },
   { subjects: [], days: 1, label: "Own notes until 6 pm, then rest", cycles: 5 },
 ];
 export const REVISION_PLAN_DAYS = REVISION_PLAN.reduce((n, b) => n + b.days, 0);
-/** Revision days (1-based) with a full mock test: 8, 12, 14, 16 and 17 Mar. */
-export const MOCK_REVISION_DAYS: readonly number[] = [3, 7, 9, 11, 12];
+/** Revision days (1-based) with a full mock test: 12, 15 and 17 Mar. */
+export const MOCK_REVISION_DAYS: readonly number[] = [7, 10, 12];
 /**
- * Lectures: 1 a day (Friday too, with the weekly revision and exam), 2 on
- * Thursdays and holidays; Math runs alongside. Subject finals are taken in the
- * revision days. The live plan (from 1 Dec 2026) runs 95 learning days, to
- * 5 Mar 2027, and 13 revision days, to 18 Mar 2027.
+ * Lectures: 1 a day, 2 on Thursdays; Math runs alongside every night. Subject
+ * finals are taken in the revision days. The live plan (from 1 Dec 2026) runs
+ * 95 learning days, to 5 Mar 2027, and 13 revision days, to 18 Mar 2027.
  */
 export const DEFAULT_LEARNING_DAYS = 95;
 
