@@ -6,6 +6,7 @@
  * | Daily         | 20        | 15 min | topics picked (default: lectures just finished)    |
  * | Weekly        | 50        | 30 min | topics picked (default: lectures done this week)   |
  * | Subject final | 100       | 60 min | every lecture of the subject                       |
+ * | Mock          | 150 or 75 | 90, 45 | the five subjects of the exam, equally (lectures done) |
  *
  * Practice exams (any topics, no timer, checked as you go) are never saved, so
  * only real exams reach Exams and the dashboard.
@@ -14,13 +15,22 @@
  * Questions not seen before come first, then ones last answered wrong, then the rest.
  */
 
-export const TAKEN_EXAM_KINDS = ["DAILY", "WEEKLY", "SUBJECT_FINAL"] as const;
+export const TAKEN_EXAM_KINDS = ["DAILY", "WEEKLY", "SUBJECT_FINAL", "MOCK"] as const;
 export type TakenExamKind = (typeof TAKEN_EXAM_KINDS)[number];
 
 export const EXAM_SPEC: Record<TakenExamKind, { questions: number; minutes: number }> = {
   DAILY: { questions: 20, minutes: 15 },
   WEEKLY: { questions: 50, minutes: 30 },
   SUBJECT_FINAL: { questions: 100, minutes: 60 },
+  MOCK: { questions: 150, minutes: 90 },
+};
+
+/** A mock test: the real paper of the 52nd BCS (Special), or half of it at the same pace. */
+export const MOCK_SIZES = ["FULL", "HALF"] as const;
+export type MockSize = (typeof MOCK_SIZES)[number];
+export const MOCK_SPEC: Record<MockSize, { questions: number; minutes: number }> = {
+  FULL: EXAM_SPEC.MOCK,
+  HALF: { questions: 75, minutes: 45 },
 };
 
 /**

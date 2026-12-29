@@ -1,7 +1,9 @@
 import { readFileSync, existsSync } from "node:fs";
+import { MOCK_SUBJECTS } from "@/lib/workstation/bcs-52-plan";
 import { describe, expect, it } from "vitest";
 import {
   EXAM_SPEC,
+  MOCK_SPEC,
   EXAM_WINDOW,
   applyAnswers,
   dailyExamDay,
@@ -24,12 +26,20 @@ const answers = new Map([
 const answerOf = (id: string) => answers.get(id);
 
 describe("exam sizes", () => {
-  it("follows the BCS Preliminary standard", () => {
+  it("follows the BCS standard, and the 52nd BCS (Special) paper for a mock", () => {
     expect(EXAM_SPEC).toEqual({
       DAILY: { questions: 20, minutes: 15 },
       WEEKLY: { questions: 50, minutes: 30 },
       SUBJECT_FINAL: { questions: 100, minutes: 60 },
+      MOCK: { questions: 150, minutes: 90 },
     });
+  });
+
+  it("has mock papers that split equally over the five subjects, at the real pace", () => {
+    for (const { questions, minutes } of Object.values(MOCK_SPEC)) {
+      expect(questions % MOCK_SUBJECTS.length).toBe(0);
+      expect(questions / minutes).toBeCloseTo(150 / 90);
+    }
   });
 });
 

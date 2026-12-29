@@ -1,9 +1,8 @@
 "use client";
 
-import { ArrowDown, ArrowUp } from "lucide-react";
 import { useState, useTransition } from "react";
-import { moveSubject, setTopicEstimate } from "@/actions/workstation";
-import { formatDay, iconButton, plural } from "@/components/workstation/format";
+import { setTopicEstimate } from "@/actions/workstation";
+import { formatDay, plural } from "@/components/workstation/format";
 import { LectureLinks } from "@/components/workstation/lecture-links";
 import { SubjectRoutine } from "@/components/workstation/subject-routine";
 import { TopicDone } from "@/components/workstation/topic-done";
@@ -28,25 +27,16 @@ export function SubjectsTab({
   days: PlanDay[];
 }) {
   const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
   const study = subjects.filter((s) => !s.isDaily);
   const daily = subjects.filter((s) => s.isDaily);
   const projection = new Map(projections.map((p) => [p.subjectId, p]));
   const finish = topicFinishDays(days);
 
-  function run(action: () => Promise<{ error?: string }>) {
-    setError(null);
-    start(async () => {
-      const r = await action();
-      if (r.error) setError(r.error);
-    });
-  }
-
   return (
     <div className="flex flex-col gap-3">
       <p className="text-sm text-fg-muted">
-        Subjects are studied top to bottom. Each lecture is planned at its cycle estimate; tick it
-        when you have finished it.
+        The subjects move forward together, a lecture or two a day. Tick a lecture when you have
+        finished it.
       </p>
       {error ? (
         <p role="alert" className="text-sm text-danger">
@@ -99,26 +89,6 @@ export function SubjectsTab({
                   {!s.isDaily ? (
                     <div className="flex items-center justify-between gap-2 px-4 py-2 text-xs text-fg-muted">
                       <span>{s.resourceFile}</span>
-                      <span className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          className={iconButton}
-                          disabled={pending || i === 0}
-                          onClick={() => run(() => moveSubject(s.id, -1))}
-                          aria-label={`Move ${s.name} earlier`}
-                        >
-                          <ArrowUp className="size-4" aria-hidden />
-                        </button>
-                        <button
-                          type="button"
-                          className={iconButton}
-                          disabled={pending || i === study.length - 1}
-                          onClick={() => run(() => moveSubject(s.id, 1))}
-                          aria-label={`Move ${s.name} later`}
-                        >
-                          <ArrowDown className="size-4" aria-hidden />
-                        </button>
-                      </span>
                     </div>
                   ) : null}
                   {!s.isDaily ? (

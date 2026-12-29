@@ -18,7 +18,7 @@ import {
   buildSchedule,
   topicFinishDays,
   wordsFor,
-  WORDS_PER_DAY,
+  WORDS_PER_DAY_BEFORE,
   type PlanItem,
   type PlanSubject,
   type Schedule,
@@ -33,6 +33,13 @@ import {
   VOCAB_WORDS_UNTICKED,
   type LecturePart,
 } from "@/lib/workstation/bcs-syllabus";
+import {
+  FRIDAY_MOCKS,
+  FRIDAY_REVIEW,
+  LECTURE_ORDER,
+  SET_ASIDE_SUBJECTS,
+  inExam,
+} from "@/lib/workstation/bcs-52-plan";
 import { weeklyProgress, type DayMetrics, type WeekProgress } from "@/lib/workstation/progress";
 import { dayType, studyLoad } from "@/lib/workstation/session-reminders";
 import { questionCount } from "@/lib/workstation/question-sources";
@@ -192,7 +199,14 @@ export async function getWorkstationData(
     if (s.topicId) spent.set(s.topicId, (spent.get(s.topicId) ?? 0) + 1);
   }
 
-  const subjects: WsSubject[] = plan.subjects.map((s) => ({
+  // Only what the current exam asks for; the rest is set aside, not deleted.
+  const examSubjects = plan.subjects
+    .filter((s) => !SET_ASIDE_SUBJECTS.has(s.name))
+    .map((s) => ({
+      ...s,
+      topics: s.topics.filter((t) => inExam({ subject: s.name, lecture: t.title })),
+    }));
+  const subjects: WsSubject[] = examSubjects.map((s) => ({
     id: s.id,
     taskId: s.taskId,
     name: s.name,
@@ -262,9 +276,12 @@ export async function getWorkstationData(
   }
   for (const c of plan.checks) if (c.key.startsWith("daily:")) vocabDays.add(c.day);
   const wordDays = [...vocabDays].filter((d) => d >= plan.startDay && d >= WORDS_FROM);
-  /** New words learned on these days: 4 a day before the Friday/Saturday rule, then wordsFor (4 every day from 24 Dec). */
+  /** New words learned on these days: 4 a day before the Friday/Saturday rule, then wordsFor. */
   const wordsOn = (days: readonly string[]) =>
-    days.reduce((n, d) => n + (d < WORD_RULE_FROM ? WORDS_PER_DAY : wordsFor(weekdayOf(d), d)), 0);
+    days.reduce(
+      (n, d) => n + (d < WORD_RULE_FROM ? WORDS_PER_DAY_BEFORE : wordsFor(weekdayOf(d), d)),
+      0,
+    );
 
   // Side-track hours (Math): one StudyCheck per hour, keyed `side:<topicId>:<hour>`.
   const sideHours = (counts: (day: string) => boolean) => {
@@ -297,8 +314,14 @@ export async function getWorkstationData(
     restDays: plan.restDays,
     totalWords: VOCAB_TOTAL_WORDS,
     mockRevisionDays: MOCK_REVISION_DAYS,
+    lectureOrder: LECTURE_ORDER,
+    fridayReview: FRIDAY_REVIEW,
+    fridayMocks: FRIDAY_MOCKS,
     revisionPlan: REVISION_PLAN.map((block) => ({
       days: block.days,
+      final: block.final,
+      label: block.label,
+      cycles: block.cycles,
       subjectIds: block.subjects.flatMap((name) => {
         const s = planSubjects.find((x) => x.name === name);
         return s ? [s.id] : [];

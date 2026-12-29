@@ -50,7 +50,7 @@ export const REVISION_ONLY_LECTURES: ReadonlySet<string> = new Set([
   "সাহিত্য ১৬: বাংলা সাহিত্যের প্রশ্ন সলভ সেশন-৩",
 ]);
 
-/** Vocabulary words in all: four a day across the plan (the last lecture covers fewer). */
+/** Vocabulary words in all (the last lecture covers fewer). */
 export const VOCAB_TOTAL_WORDS = 420;
 /**
  * Words learned but never ticked in the app: the user had 28 by 23 Dec 2026,
@@ -58,37 +58,48 @@ export const VOCAB_TOTAL_WORDS = 420;
  */
 export const VOCAB_WORDS_UNTICKED = 16;
 
+export type RevisionBlock = {
+  /** Named as in BCS_SYLLABUS; two or more share the day. */
+  subjects: readonly string[];
+  days: number;
+  /** The subjects' finals are taken on the last day of this block. */
+  final?: boolean;
+  /** What to do instead of subject revision (blocks without subjects). */
+  label?: string;
+  /** Hours of it; the rest of the day is free. Default: the whole day. */
+  cycles?: number;
+};
+
 /**
- * The revision phase, in order: whole days given to one subject (or two
- * sharing a day). Subjects are named as in BCS_SYLLABUS. 16 days (user's
- * choice, 23 Dec 2026): Math, English and Bangla get 3, the last 2 (no
- * subjects) are the last mock and a light day.
+ * The revision phase, in order: 13 days, 6-18 Mar 2027, before the 52nd BCS
+ * (Special) on (assumed) Friday 19 Mar. Eid is expected on day 5, 10 Mar.
  */
-export const REVISION_PLAN: readonly { subjects: readonly string[]; days: number }[] = [
-  { subjects: ["Math + Mental Ability"], days: 3 },
-  { subjects: ["General Science"], days: 1 },
-  { subjects: ["English Literature + Grammar"], days: 3 },
-  { subjects: ["Bangla Literature + Grammar"], days: 3 },
-  { subjects: ["Computer & ICT"], days: 1 },
-  { subjects: ["Geography", "Morality, Values & Good Governance"], days: 1 },
-  { subjects: ["International Affairs"], days: 1 },
-  { subjects: ["Bangladesh Affairs"], days: 1 },
-  { subjects: [], days: 2 },
+export const REVISION_PLAN: readonly RevisionBlock[] = [
+  // Catch-up: anything still open comes first.
+  { subjects: ["English Literature + Grammar", "Math + Mental Ability"], days: 1 },
+  { subjects: ["English Literature + Grammar"], days: 1, final: true },
+  { subjects: ["Bangla Literature + Grammar"], days: 1 },
+  { subjects: ["International Affairs"], days: 1, final: true },
+  { subjects: [], days: 1, label: "Eid: vocabulary only", cycles: 0 },
+  { subjects: ["Bangladesh Affairs"], days: 1, final: true },
+  { subjects: ["Math + Mental Ability"], days: 1, final: true },
+  { subjects: ["Bangla Literature + Grammar"], days: 1, final: true },
+  { subjects: ["English Literature + Grammar"], days: 1 },
+  { subjects: ["Bangladesh Affairs", "International Affairs"], days: 1 },
+  { subjects: ["Math + Mental Ability", "Bangla Literature + Grammar"], days: 1 },
+  { subjects: [], days: 1, label: "Wrong answers from mocks 1 to 5" },
+  { subjects: [], days: 1, label: "Own notes until 6 pm, then rest", cycles: 5 },
 ];
 export const REVISION_PLAN_DAYS = REVISION_PLAN.reduce((n, b) => n + b.days, 0);
+/** Revision days (1-based) with a full mock test: 8, 12, 14, 16 and 17 Mar. */
+export const MOCK_REVISION_DAYS: readonly number[] = [3, 7, 9, 11, 12];
 /**
- * Revision days (1-based) with a full mock test: the second English day, the
- * ICT day, the International Affairs day and the second-last day.
+ * Lectures: 1 a day (Friday too, with the weekly revision and exam), 2 on
+ * Thursdays and holidays; Math runs alongside. Subject finals are taken in the
+ * revision days. The live plan (from 1 Dec 2026) runs 95 learning days, to
+ * 5 Mar 2027, and 13 revision days, to 18 Mar 2027.
  */
-export const MOCK_REVISION_DAYS: readonly number[] = [6, 11, 13, 15];
-/**
- * Lectures: 1 a day Saturday–Wednesday, 2 on Thursdays, holidays and TWO_LECTURE_DAYS, 1 on Fridays
- * (with the weekly revision and exam); Math runs alongside, 2 hours a day. Subject finals take no day
- * of their own (Friday, or the subject's revision days). The default for a new plan; the live plan
- * (from 1 Dec 2026) runs 105 learning days and 16 revision days: lectures end 15 Mar 2027,
- * exam-ready 31 Mar 2027.
- */
-export const DEFAULT_LEARNING_DAYS = 108;
+export const DEFAULT_LEARNING_DAYS = 95;
 
 export const BCS_SYLLABUS: readonly SyllabusSubject[] = [
   {

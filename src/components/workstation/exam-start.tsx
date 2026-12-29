@@ -5,7 +5,7 @@ import { useActionState, useId, useState } from "react";
 import { startExam, type StartExamState } from "@/actions/exam";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
-import { EXAM_SPEC } from "@/lib/workstation/exam";
+import { EXAM_SPEC, MOCK_SIZES, MOCK_SPEC, type MockSize } from "@/lib/workstation/exam";
 import type { ExamChoices, TopicChoice } from "@/lib/workstation/exam-server";
 import { cn } from "@/lib/utils";
 import { EXAM_LABEL } from "@/schemas/workstation";
@@ -209,6 +209,45 @@ function FinalExam({ finals }: { finals: ExamChoices["finals"] }) {
   );
 }
 
+const MOCK_LABEL: Record<MockSize, string> = { FULL: "Full mock", HALF: "Half mock" };
+
+/** A mock test: the real paper's five subjects, equally, from the lectures done. */
+function MockExam() {
+  const [size, setSize] = useState<MockSize>("FULL");
+  const [state, action, pending] = useActionState<StartExamState, FormData>(startExam, {});
+  const spec = MOCK_SPEC[size];
+  return (
+    <form action={action} className="flex flex-col gap-2" data-testid="exam-start-mock">
+      <input type="hidden" name="kind" value="MOCK" />
+      <label htmlFor="exam-mock-size" className="text-xs text-fg-muted">
+        Paper
+      </label>
+      <Select
+        id="exam-mock-size"
+        name="size"
+        value={size}
+        onChange={(e) => setSize(e.target.value as MockSize)}
+      >
+        {MOCK_SIZES.map((s) => (
+          <option key={s} value={s}>
+            {MOCK_LABEL[s]} · {MOCK_SPEC[s].questions} questions
+          </option>
+        ))}
+      </Select>
+      <p className="text-xs text-fg-muted">
+        {spec.questions} questions · {spec.minutes} min · {spec.questions / 5} each from Bangla,
+        English, Bangladesh, International and Math, from the lectures you have done
+      </p>
+      <div className="flex flex-col items-start gap-2">
+        <Button size="sm" type="submit" loading={pending}>
+          Start {MOCK_LABEL[size].toLowerCase()}
+        </Button>
+        <ErrorText state={state} />
+      </div>
+    </form>
+  );
+}
+
 const PRACTICE_SIZES = [10, 20, 50] as const;
 
 /** Practice: any topics, no timer, checked as you go, nothing saved. */
@@ -256,7 +295,7 @@ function Practice({ topics }: { topics: TopicChoice[] }) {
   );
 }
 
-/** Start a real exam (daily / weekly on picked topics, or a subject final) or a practice. */
+/** Start a real exam (daily / weekly on picked topics, a subject final, a mock test) or a practice. */
 export function ExamStart({ choices }: { choices: ExamChoices }) {
   if (choices.inProgress) {
     return (
@@ -296,6 +335,10 @@ export function ExamStart({ choices }: { choices: ExamChoices }) {
           Subject final
         </h3>
         <FinalExam finals={choices.finals} />
+        <h3 id="exam-mock-title" className="mt-4 text-sm font-medium">
+          Mock test
+        </h3>
+        <MockExam />
       </section>
       <section aria-labelledby="practice-title" className="flex flex-col gap-2">
         <h3 id="practice-title" className="text-sm font-medium">

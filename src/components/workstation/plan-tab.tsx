@@ -125,7 +125,7 @@ export function PlanTab({
             id="subjects-plan-title"
             className="font-display text-base font-medium tracking-tight"
           >
-            Subjects in order
+            Subjects
           </h2>
           <span className="text-xs text-fg-muted">Projected from today</span>
         </header>

@@ -18,7 +18,7 @@ async function browserToday(page: Page): Promise<string> {
 async function setUpPlan(page: Page) {
   await page.goto("/work-station");
   await expect(page.getByRole("heading", { name: "Set up your BCS study plan" })).toBeVisible();
-  await expect(page.getByText("154 lectures")).toBeVisible();
+  await expect(page.getByText("115 lectures")).toBeVisible();
   await page.getByLabel("First study day").fill(await browserToday(page));
   await page.getByRole("button", { name: "Create study plan" }).click();
   await expect(page.getByRole("heading", { name: "BCS Preliminary" })).toBeVisible({
@@ -117,18 +117,18 @@ test.describe("work-station", () => {
     // Archived: the finished lecture, still ticked on Subjects too.
     await page.getByRole("link", { name: "Archived", exact: true }).click();
     await expect(page).toHaveURL(/\/work-station\/archived$/);
-    await expect(page.getByTestId("ws-archived-lectures")).toHaveText("1/154");
+    await expect(page.getByTestId("ws-archived-lectures")).toHaveText("1/115");
     await expect(page.getByTestId("ws-archived-topic")).toHaveCount(1);
     await expect(page.getByTestId("ws-archived-topic")).toContainText("Lit 01: Literary Terms");
 
     // Plan: lecture count and subject order.
     await page.getByRole("link", { name: "Plan", exact: true }).click();
-    await expect(page.getByTestId("ws-lectures-done")).toHaveText("1/154");
+    await expect(page.getByTestId("ws-lectures-done")).toHaveText("1/115");
     await expect(page.getByTestId("ws-plan-subject").first()).toContainText(
       "English Literature + Grammar",
     );
     await expect(page.getByTestId("ws-plan-subject").nth(2)).toContainText("Math + Mental Ability");
-    await expect(page.getByText("108 learning + 12 revision days")).toBeVisible();
+    await expect(page.getByText("95 learning + 13 revision days")).toBeVisible();
     // Start day and plan length can change without losing progress.
     const plan = page.getByRole("form", { name: "Plan settings" });
     const startDay = await plan.getByLabel("First study day").inputValue();
@@ -153,7 +153,7 @@ test.describe("work-station", () => {
     await expect(
       page.getByRole("form", { name: "Plan settings" }).getByRole("list", { name: "Holiday list" }),
     ).toContainText("Wed 16 Dec");
-    await expect(page.getByTestId("ws-lectures-done")).toHaveText("1/154");
+    await expect(page.getByTestId("ws-lectures-done")).toHaveText("1/115");
 
     // Office: the old Study Station tab now leads to Office tasks; a task added there shows in Tasks.
     await page.goto("/work-station/office");

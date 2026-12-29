@@ -249,36 +249,6 @@ export async function setTopicEstimate(topicId: string, value: unknown): Promise
   return {};
 }
 
-/** Swaps a subject with its neighbour in study order (the daily subject is not ordered). */
-export async function moveSubject(subjectId: string, direction: -1 | 1): Promise<Result> {
-  const user = await requireUser();
-  if (!idSchema.safeParse(subjectId).success || (direction !== -1 && direction !== 1))
-    return { error: "Subject not found." };
-  const plan = await prisma.studyPlan.findUnique({
-    where: { userId: user.id },
-    select: {
-      subjects: {
-        where: { isDaily: false },
-        orderBy: { sortOrder: "asc" },
-        select: { id: true, sortOrder: true },
-      },
-    },
-  });
-  const list = plan?.subjects ?? [];
-  const i = list.findIndex((s) => s.id === subjectId);
-  if (i === -1) return { error: "Subject not found." };
-  const j = i + direction;
-  if (j < 0 || j >= list.length) return {};
-  // Renumber everything so ties from older data can't make a swap a no-op.
-  const order = list.map((s) => s.id);
-  [order[i], order[j]] = [order[j], order[i]];
-  await prisma.$transaction(
-    order.map((id, k) => prisma.subject.update({ where: { id }, data: { sortOrder: k } })),
-  );
-  revalidate();
-  return {};
-}
-
 export async function saveSlot(
   slotId: string | null,
   _prev: SlotState,

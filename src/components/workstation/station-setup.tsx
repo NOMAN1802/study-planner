@@ -1,5 +1,6 @@
 import { SetupForm } from "@/components/workstation/setup-form";
 import { addDays } from "@/lib/planner";
+import { inExam } from "@/lib/workstation/bcs-52-plan";
 import { BCS_SYLLABUS } from "@/lib/workstation/bcs-syllabus";
 import { defaultRoutine, localNow, studyCyclesByWeekday } from "@/lib/workstation/routine";
 import { getRoutineSlots } from "@/lib/workstation/server";
@@ -9,7 +10,12 @@ export async function StationSetup({ userId, timezone }: { userId: string; timez
   const existing = await getRoutineSlots(userId);
   const routine = existing.length > 0 ? existing : defaultRoutine();
   const perDay = studyCyclesByWeekday(routine);
-  const study = BCS_SYLLABUS.filter((s) => !s.isDaily);
+  const study = BCS_SYLLABUS.filter((s) => !s.isDaily)
+    .map((s) => ({
+      ...s,
+      topics: s.topics.filter((t) => inExam({ subject: s.name, lecture: t.title })),
+    }))
+    .filter((s) => s.topics.length > 0);
   const lectures = study.reduce((n, s) => n + s.topics.length, 0);
   const tomorrow = addDays(localNow(new Date(), timezone).dayKey, 1);
 
@@ -31,7 +37,7 @@ export async function StationSetup({ userId, timezone }: { userId: string; timez
       >
         <header className="flex min-h-11 items-center justify-between px-4 pt-3 pb-2 sm:px-5">
           <h3 id="setup-subjects" className="font-display text-base font-medium tracking-tight">
-            Subjects, hardest first
+            Subjects
           </h3>
           <span className="text-xs text-fg-muted">{lectures} lectures</span>
         </header>
@@ -53,7 +59,7 @@ export async function StationSetup({ userId, timezone }: { userId: string; timez
         </ol>
         <p className="border-t border-border px-4 py-3 text-xs text-fg-muted">
           Plus English Vocabulary every day, a weekly exam and revision on Fridays, and a final exam
-          after each subject. You can reorder subjects and change the routine later.
+          for each subject in the revision days. You can change the routine later.
         </p>
       </section>
       <section className="rounded-sm border border-border bg-surface p-4 sm:p-6">

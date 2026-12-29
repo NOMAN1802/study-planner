@@ -102,7 +102,9 @@ export function reminderMessage(kind: ReminderKind, ctx: ReminderContext): Remin
           ...lectures.map((l, i) => `${i + 1}. ${l.label}`),
           weekly
             ? `Then the weekly revision + weekly exam (${exam("WEEKLY")}).`
-            : `Then the daily exam (${exam("DAILY")}).`,
+            : mock
+              ? `Then the weekly revision + ${mock.label}.`
+              : `Then the daily exam (${exam("DAILY")}).`,
           vocabLine,
           paceLine(ctx.bufferDays),
         ),
@@ -127,7 +129,7 @@ export function reminderMessage(kind: ReminderKind, ctx: ReminderContext): Remin
         revise.length > 0
           ? `Revise: ${[...new Set(revise)].join(", ")}.`
           : "Revise today's subjects.",
-        mock ? "Mock test today (full syllabus)." : null,
+        mock ? `Today: ${mock.label}.` : null,
         vocabLine,
       ),
       url: TODAY_URL,
@@ -141,7 +143,7 @@ export function reminderMessage(kind: ReminderKind, ctx: ReminderContext): Remin
   if (weekly && !weekly.done) open.push(`Weekly exam (${exam("WEEKLY")})`);
   if (final && !final.done)
     open.push(`${subjectOf(final.label)} final exam (${exam("SUBJECT_FINAL")})`);
-  if (mock && !mock.done) open.push("Mock test");
+  if (mock && !mock.done) open.push(mock.label);
   if (vocab && !vocab.done) open.push(`Vocabulary: ${vocab.label}`);
   const checkIn = friday ? 'Weekly check-in: open Claude Code and say "weekly check-in".' : null;
 

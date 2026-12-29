@@ -474,8 +474,8 @@ export function printedTimetable(type: "office" | "thursday" | "off" | "friday")
   return rows;
 }
 
-/** A full-syllabus mock test, taken in the exam window (as long as the real preliminary). */
-export const MOCK_MINUTES = 120;
+/** A full mock test, taken in the exam window (as long as the real MCQ). */
+export const MOCK_MINUTES = EXAM_SPEC.MOCK.minutes;
 
 export type StudyLoad = { sessions: number; minutes: number };
 

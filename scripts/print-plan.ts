@@ -16,8 +16,6 @@ import { EXAM_SPEC } from "@/lib/workstation/exam";
 import { FRIDAY, THURSDAY } from "@/lib/workstation/routine";
 import {
   SIDE_LECTURE_HOURS,
-  THREE_LECTURE_DAYS,
-  TWO_LECTURE_DAYS,
   topicFinishDays,
   wordsFor,
 } from "@/lib/workstation/schedule";
@@ -447,7 +445,7 @@ async function main() {
     });
     const label =
       b.subjects.length === 0
-        ? "Whole syllabus, mock test"
+        ? (b.label ?? "Whole syllabus, mock test")
         : b.subjects.map((x) => SHORT[x] ?? x).join(" and ") +
           (extra.length ? `, plus ${extra.join(", ")}` : "");
     return `<tr><td>${esc(label)}</td><td class="num">${b.days}</td><td>${b.days === 1 ? fmt(from) : `${fmt(from)} – ${fmt(to)}`}</td></tr>`;
@@ -546,10 +544,10 @@ async function main() {
     .map(([x, k]) => `${SHORT[x.name] ?? x.name} ${k}`)
     .join(
       ", ",
-    )}.<br>One a day from Saturday to Wednesday, two on Thursdays, one on a Friday, two on each off day and on ${[...TWO_LECTURE_DAYS].map(fmt).join(", ")}, three on ${[...THREE_LECTURE_DAYS].map(fmt).join(", ")}, none on a rest day. The last lecture falls on <b>${lastLecture ? fmt(lastLecture) : "–"}</b>, ${spareText}.</td></tr>
-<tr><td>Math + Mental Ability</td><td>${mathSubject?.topics.length ?? 0} lectures of ${SIDE_LECTURE_HOURS} hours, ${mathSubject?.topics.filter((t) => t.done).length ?? 0} done. Two hours a day, none on Thursdays, three on Fridays, four on off days, none on the three-lecture days. Finished <b>${mathEnd ? fmt(mathEnd) : "–"}</b>.</td></tr>
+    )}.<br>One a day from Saturday to Wednesday, two on Thursdays, one on a Friday, two on each off day, none on a rest day. The last lecture falls on <b>${lastLecture ? fmt(lastLecture) : "–"}</b>, ${spareText}.</td></tr>
+<tr><td>Math + Mental Ability</td><td>${mathSubject?.topics.length ?? 0} lectures of ${SIDE_LECTURE_HOURS} hours, ${mathSubject?.topics.filter((t) => t.done).length ?? 0} done. Two hours a day, none on Thursdays, three on Fridays, four on off days. Finished <b>${mathEnd ? fmt(mathEnd) : "–"}</b>.</td></tr>
 ${changes ? `<tr><td>Changes, ${dm(today)}</td><td>${esc(changes)}</td></tr>` : ""}
-<tr><td>Vocabulary</td><td>${VOCAB_TOTAL_WORDS} words. Four new words every day from 24 Dec (before it, five on Saturdays and none on Fridays).${vocabEnd ? ` All words learned by <b>${fmt(vocabEnd)}</b>.` : ""}</td></tr>
+<tr><td>Vocabulary</td><td>${VOCAB_TOTAL_WORDS} words. Five new words every day from 30 Dec.${vocabEnd ? ` All words learned by <b>${fmt(vocabEnd)}</b>.` : ""}</td></tr>
 <tr><td>Off days</td><td>${plan.holidays.map(dm).join(", ") || "–"}</td></tr>
 <tr><td>Rest days</td><td>${plan.restDays.length > 0 ? `${plan.restDays.map(fmt).join(", ")}. No study at all: the plan moves on a day.` : "None. A rest day has no study at all and moves the plan on a day."}</td></tr>
 </table></section>

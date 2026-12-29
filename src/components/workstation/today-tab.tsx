@@ -44,8 +44,6 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
   const { schedule, now, plan, subjects, slots } = data;
   const subjectById = new Map(subjects.map((s) => [s.id, s]));
   const topicById = new Map(subjects.flatMap((s) => s.topics.map((t) => [t.id, t] as const)));
-  const current = schedule.subjects.find((p) => p.status === "current");
-  const currentSubject = current ? subjectById.get(current.subjectId) : undefined;
 
   const started = now.dayKey >= plan.startDay;
   // Before the plan starts: a preview of the first day, nothing to tick yet.
@@ -231,16 +229,6 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
                     ? "Study session complete"
                     : "Today's study"}
             </h2>
-            {currentSubject ? (
-              <span className="inline-flex items-center gap-2 text-xs text-fg-muted">
-                <span
-                  className="size-2 rounded-full"
-                  style={{ backgroundColor: currentSubject.color }}
-                  aria-hidden
-                />
-                Current subject: {currentSubject.name}
-              </span>
-            ) : null}
           </header>
           {started && progress.complete && !rest ? (
             <div

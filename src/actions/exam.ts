@@ -7,6 +7,8 @@ import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import {
   EXAM_SPEC,
+  MOCK_SIZES,
+  MOCK_SPEC,
   SUBMIT_GRACE_MS,
   TAKEN_EXAM_KINDS,
   applyAnswers,
@@ -15,7 +17,13 @@ import {
   markExam,
   parseRecords,
 } from "@/lib/workstation/exam";
-import { examScope, lecturesOf, pickExamQuestions } from "@/lib/workstation/exam-server";
+import {
+  examScope,
+  lecturesOf,
+  pickExamQuestions,
+  pickMockQuestions,
+  subjectLectures,
+} from "@/lib/workstation/exam-server";
 
 export type StartExamState = { error?: string };
 
@@ -24,6 +32,8 @@ const startSchema = z.object({
   subjectId: z.preprocess((v) => (v === "" ? undefined : v), z.uuid().optional()),
   /** Daily and weekly exams: the lectures (topic ids) picked. */
   topicIds: z.array(z.uuid()).max(500),
+  /** Mock tests: the whole paper or half of it. */
+  size: z.enum(MOCK_SIZES).default("FULL"),
 });
 
 function revalidate() {
@@ -57,7 +67,7 @@ async function finish(
   });
 }
 
-/** Starts a daily, weekly or subject-final exam and opens it. */
+/** Starts a daily, weekly, subject-final or mock exam and opens it. */
 export async function startExam(
   _prev: StartExamState,
   formData: FormData,
@@ -67,10 +77,11 @@ export async function startExam(
     kind: formData.get("kind"),
     subjectId: formData.get("subjectId") ?? undefined,
     topicIds: formData.getAll("topicId"),
+    size: formData.get("size") ?? undefined,
   });
   if (!parsed.success) return { error: "Pick an exam." };
-  const { kind, subjectId, topicIds } = parsed.data;
-  if (kind !== "SUBJECT_FINAL" && topicIds.length === 0) {
+  const { kind, subjectId, topicIds, size } = parsed.data;
+  if ((kind === "DAILY" || kind === "WEEKLY") && topicIds.length === 0) {
     return { error: "Pick at least one topic." };
   }
 
@@ -94,21 +105,24 @@ export async function startExam(
     await finish(open, null, now);
   }
 
-  // A final covers every lecture of its subject; daily and weekly exams the topics picked.
-  const picked = kind === "SUBJECT_FINAL" ? [] : await lecturesOf(user, plan.id, topicIds);
+  // A final covers every lecture of its subject, a mock test all the subjects of
+  // the exam; daily and weekly exams the topics picked.
+  const picked =
+    kind === "DAILY" || kind === "WEEKLY" ? await lecturesOf(user, plan.id, topicIds) : [];
   const lectures =
-    kind === "SUBJECT_FINAL" && subject
-      ? (
-          await prisma.topic.findMany({ where: { subjectId: subject.id }, select: { title: true } })
-        ).map((t) => ({ subject: subject.name, lecture: t.title }))
-      : picked;
-  const ids = await pickExamQuestions(user, plan.id, kind, lectures);
+    kind === "SUBJECT_FINAL" && subject ? await subjectLectures(user, plan.id, subject.id) : picked;
+  const ids =
+    kind === "MOCK"
+      ? await pickMockQuestions(user, plan.id, size)
+      : await pickExamQuestions(user, plan.id, kind, lectures);
   if (ids.length === 0) {
     return {
       error:
         kind === "SUBJECT_FINAL"
           ? `No questions in the bank for ${subject?.name} yet.`
-          : "No questions in the bank for the topics you picked yet.",
+          : kind === "MOCK"
+            ? "No questions in the bank yet."
+            : "No questions in the bank for the topics you picked yet.",
     };
   }
 
@@ -117,7 +131,7 @@ export async function startExam(
     data: {
       planId: plan.id,
       kind,
-      subjectId: subject?.id ?? null,
+      subjectId: kind === "MOCK" ? null : (subject?.id ?? null),
       // A daily exam counts for the day its lectures were finished (their book is
       // done the next morning, before the day turns); other exams for today.
       day:
@@ -130,7 +144,7 @@ export async function startExam(
       questions: ids.map((id) => ({ id, chosen: null })),
       total: ids.length,
       startedAt: now,
-      durationSec: EXAM_SPEC[kind].minutes * 60,
+      durationSec: (kind === "MOCK" ? MOCK_SPEC[size] : EXAM_SPEC[kind]).minutes * 60,
     },
     select: { id: true },
   });

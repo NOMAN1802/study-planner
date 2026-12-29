@@ -3,6 +3,7 @@ import { addDays, startOfWeekKey } from "@/lib/planner";
 import { prisma } from "@/lib/prisma";
 import {
   EXAM_SPEC,
+  MOCK_SPEC,
   dailyExamDue,
   deadlineOf,
   examStats,
@@ -12,9 +13,11 @@ import {
   type AnswerRecord,
   type ExamStats,
   type LectureRef,
+  type MockSize,
   type QuestionInfo,
   type TakenExamKind,
 } from "@/lib/workstation/exam";
+import { MOCK_SUBJECTS, inExam } from "@/lib/workstation/bcs-52-plan";
 import { expandQuestionSources, questionCount } from "@/lib/workstation/question-sources";
 import { localNow, studyDayKeyOf } from "@/lib/workstation/routine";
 import type { ExamKind } from "@/schemas/workstation";
@@ -46,13 +49,20 @@ async function planTopics(planId: string, timezone: string): Promise<PlanTopic[]
       subject: { select: { id: true, name: true } },
     },
   });
-  return topics.map((t) => ({
-    id: t.id,
-    subjectId: t.subject.id,
-    subject: t.subject.name,
-    lecture: t.title,
-    doneDay: t.doneAt ? studyDayKeyOf(t.doneAt, timezone) : null,
-  }));
+  return topics
+    .map((t) => ({
+      id: t.id,
+      subjectId: t.subject.id,
+      subject: t.subject.name,
+      lecture: t.title,
+      doneDay: t.doneAt ? studyDayKeyOf(t.doneAt, timezone) : null,
+    }))
+    .filter(inExam);
+}
+
+/** The lectures of one of the plan's subjects that are in the exam (for its final). */
+export async function subjectLectures(user: CurrentUser, planId: string, subjectId: string) {
+  return (await planTopics(planId, user.timezone)).filter((t) => t.subjectId === subjectId);
 }
 
 const keyOf = (l: LectureRef) => `${l.subject}\u0000${l.lecture}`;
@@ -208,6 +218,46 @@ export async function pickExamQuestions(
     pool.map((q) => q.id),
     history,
     EXAM_SPEC[kind].questions,
+  );
+}
+
+/**
+ * The question ids of a mock test, subject by subject like the real paper, each
+ * with an equal share: from the lectures done so far, or from every lecture of
+ * a subject while those have too few questions.
+ */
+export async function pickMockQuestions(
+  user: CurrentUser,
+  planId: string,
+  size: MockSize,
+): Promise<string[]> {
+  const share = MOCK_SPEC[size].questions / MOCK_SUBJECTS.length;
+  const topics = await planTopics(planId, user.timezone);
+  const pools = await Promise.all(
+    MOCK_SUBJECTS.map(async (subject) => {
+      const all = topics.filter((t) => t.subject === subject);
+      const done = await poolFor(
+        user.id,
+        all.filter((t) => t.doneDay !== null),
+      );
+      return done.length >= share ? done : poolFor(user.id, all);
+    }),
+  );
+  const past = await prisma.studyExam.findMany({
+    where: { planId, submittedAt: { not: null } },
+    select: { submittedAt: true, questions: true },
+  });
+  const answers = new Map(pools.flat().map((q) => [q.id, q.answer]));
+  const history = questionHistory(
+    past.map((e) => ({ submittedAt: e.submittedAt, records: parseRecords(e.questions) ?? [] })),
+    (id) => answers.get(id),
+  );
+  return pools.flatMap((pool) =>
+    pickQuestions(
+      pool.map((q) => q.id),
+      history,
+      share,
+    ),
   );
 }
 
