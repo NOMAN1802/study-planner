@@ -132,5 +132,5 @@ export const FRIDAY_REVIEW: Readonly<Record<string, string>> = {
 /** Fridays of the learning phase with a mock test in place of the weekly exam. */
 export const FRIDAY_MOCKS: Readonly<Record<string, { size: "HALF" | "FULL"; label: string }>> = {
   "2027-02-05": { size: "HALF", label: "Half mock at 5:45 pm (75 questions, 45 min)" },
-  "2027-02-26": { size: "FULL", label: "Full mock at 5:00 pm (150 questions, 90 min)" },
+  "2027-02-26": { size: "FULL", label: "Full mock at 3:30 pm (150 questions, 90 min)" },
 };

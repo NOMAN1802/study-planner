@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  RAMADAN,
   TIMETABLE,
   clock,
   daySessions,
@@ -71,6 +72,7 @@ describe("session timetable", () => {
 
   it("picks the day's timetable", () => {
     const base = {
+      day: "2027-01-10",
       phase: "learning" as const,
       holiday: false,
       friday: false,
@@ -80,6 +82,43 @@ describe("session timetable", () => {
     expect(dayType({ ...base, friday: true })).toBe("friday");
     expect(dayType({ ...base, phase: "revision" })).toBe("revision");
     expect(dayType({ ...base, phase: "revision", friday: true })).toBe("revision-off");
+  });
+
+  it("switches to the Ramadan timetable for its days only", () => {
+    const type = (day: string, friday = false) =>
+      dayType({ day, phase: "learning", holiday: false, friday });
+    expect(type("2027-02-07")).toBe("office");
+    expect(type(RAMADAN.from)).toBe("ramadan-office");
+    expect(type("2027-02-26", true)).toBe("ramadan-friday");
+    expect(type(RAMADAN.to)).toBe("ramadan-office");
+    expect(type("2027-03-10")).toBe("office");
+  });
+
+  it("keeps Ramadan free around iftar and sehri, with the same work and no overlaps", () => {
+    for (const kind of [
+      "office",
+      "thursday",
+      "off",
+      "friday",
+      "revision",
+      "revision-off",
+    ] as const) {
+      const work = (type: keyof typeof TIMETABLE) =>
+        TIMETABLE[type].filter((x) => x.kind !== "exams");
+      const ramadan = [...work(`ramadan-${kind}`)].sort((a, b) => a.startMin - b.startMin);
+      ramadan.forEach((x, i) => {
+        expect(x.startMin, kind).toBeGreaterThanOrEqual(at(5, 20));
+        expect(x.endMin, kind).toBeLessThanOrEqual(at(22, 50));
+        expect(x.endMin <= at(17, 45) || x.startMin >= at(19), `${kind} ${x.startMin}`).toBe(true);
+        if (i > 0) expect(x.startMin, kind).toBeGreaterThanOrEqual(ramadan[i - 1].endMin);
+      });
+      const what = (type: keyof typeof TIMETABLE) =>
+        [...new Set(work(type).map((x) => `${x.kind}${x.lecture ?? ""}`))].sort();
+      expect(what(`ramadan-${kind}`)).toEqual(what(kind));
+      const math = (type: keyof typeof TIMETABLE) =>
+        work(type).reduce((n, x) => n + (x.hours ?? 0), 0);
+      expect(math(`ramadan-${kind}`)).toBe(math(kind));
+    }
   });
 
   it("is due from its start (read 5 minutes ahead) for 10 minutes, once", () => {
@@ -228,6 +267,15 @@ describe("printedTimetable", () => {
     expect(friday).toContain("9:30–11:30 am | Math videos | 2 h");
     expect(friday).toContain("10:00–11:00 pm | Math practice | 1 h");
     expect(friday.at(-1)).toBe("Sat 5:20–8:20 am | Question bank | 3 h");
+  });
+});
+
+describe("Ramadan timetable, printed", () => {
+  it("moves the evening after iftar", () => {
+    const rows = printedTimetable("office", true).map((r) => `${r.time} | ${r.label}`);
+    expect(rows).toContain("7:00–9:00 pm | Math practice");
+    expect(rows).toContain("9:15–10:45 pm | Lecture book: finish it, one-page summary sheet");
+    expect(printedTimetable("friday", true).map((r) => r.time)).toContain("5:00–5:30 pm");
   });
 });
 

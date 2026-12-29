@@ -437,6 +437,7 @@ export async function getWorkstationData(
   const holidaySet = new Set(plan.holidays);
   const typeOf = (day: string) =>
     dayType({
+      day,
       phase: daysBetweenKeys(plan.startDay, day) < plan.learningDays ? "learning" : "revision",
       holiday: holidaySet.has(day),
       friday: weekdayOf(day) === FRIDAY,

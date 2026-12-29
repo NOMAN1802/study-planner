@@ -149,6 +149,7 @@ async function sendSessionReminders(user: CurrentUser, at: Date) {
   const ctx = reminderContext(data);
   if (ctx.phase !== "learning" && ctx.phase !== "revision") return [];
   const type = dayType({
+    day: now.dayKey,
     phase: ctx.phase,
     holiday: data.isHoliday,
     friday: now.weekday === FRIDAY,

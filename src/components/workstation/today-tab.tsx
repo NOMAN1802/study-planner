@@ -69,6 +69,7 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
   // The day's timetable (the printed routine for an office day, an off day, a
   // Friday, a revision day): when each item is studied.
   const type = dayType({
+    day: now.dayKey,
     phase:
       schedule.days.find((d) => d.day === now.dayKey)?.phase === "revision"
         ? "revision"
@@ -111,6 +112,7 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
     !position.next && nextDay
       ? (() => {
           const t = dayType({
+            day: nextDay.day,
             phase: nextDay.phase === "revision" ? "revision" : "learning",
             holiday: plan.holidays.includes(nextDay.day),
             friday: weekdayOf(nextDay.day) === FRIDAY,

@@ -46,12 +46,17 @@ describe("RoutineTab", () => {
       within(timetable)
         .getAllByRole("heading", { level: 3 })
         .map((h) => h.textContent),
-    ).toEqual(["Saturday to Wednesday", "Thursday", "Off day", "Friday"]);
+    ).toEqual([
+      // The usual timetable, then the Ramadan one.
+      ...["Saturday to Wednesday", "Thursday", "Off day", "Friday"],
+      ...["Saturday to Wednesday", "Thursday", "Off day", "Friday"],
+    ]);
+    expect(within(timetable).getByText("9:15–10:45 pm")).toBeInTheDocument();
     expect(
-      within(timetable).getByText("Lecture video on the website, at the office, 1.25× speed"),
-    ).toBeInTheDocument();
-    expect(within(timetable).getAllByText("Daily exam, 20 questions")).toHaveLength(2);
-    expect(within(timetable).getByText("Sat 5:20–8:20 am")).toBeInTheDocument();
+      within(timetable).getAllByText("Lecture video on the website, at the office, 1.25× speed"),
+    ).toHaveLength(2);
+    expect(within(timetable).getAllByText("Daily exam, 20 questions")).toHaveLength(4);
+    expect(within(timetable).getAllByText("Sat 5:20–8:20 am")).toHaveLength(2);
   });
 
   it("warns when the week no longer adds up to 57", () => {

@@ -170,6 +170,7 @@ async function main() {
   // The day's timetable, and its sessions and hours (see studyLoad).
   const typeOf = (day: string) =>
     dayType({
+      day,
       phase:
         Math.round((Date.parse(day) - Date.parse(plan.startDay)) / 86_400_000) <
         data.plan.learningDays

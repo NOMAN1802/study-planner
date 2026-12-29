@@ -18,7 +18,17 @@ export const SESSION_LEAD_MIN = 5;
 /** A push is still sent this long after its time, if a scheduler run was missed. */
 export const SESSION_WINDOW_MIN = 10;
 
-export type DayType = "office" | "thursday" | "off" | "friday" | "revision" | "revision-off";
+type BaseDayType = "office" | "thursday" | "off" | "friday" | "revision" | "revision-off";
+export type DayType = BaseDayType | `ramadan-${BaseDayType}`;
+
+/**
+ * Ramadan 2027 (expected; both ends depend on the moon): study days that use
+ * the `ramadan-` timetables, so nothing is planned around sehri or iftar.
+ */
+export const RAMADAN = { from: "2027-02-08", to: "2027-03-09" } as const;
+
+/** The kind of day behind a timetable, Ramadan or not. */
+const baseOf = (type: DayType) => type.replace(/^ramadan-/, "") as BaseDayType;
 
 type SessionKind =
   | "vocab"
@@ -120,6 +130,68 @@ export const TIMETABLE: Record<DayType, readonly Session[]> = {
     s(t(18, 50), t(22, 50), "revision"),
     s(t(5, 20), t(8, 20), "revision"),
   ],
+
+  // Ramadan: sehri ends before 5:20 am, iftar is about 5:50–6:05 pm, so
+  // nothing is set from 5:45 to 7:00 pm. Sleep 11:00 pm, up 4:30 am.
+  "ramadan-office": [
+    EXAMS,
+    s(t(9), t(9, 30), "vocab"),
+    s(t(9, 30), t(10, 30), "video", { lecture: 0 }),
+    s(t(16, 30), t(17, 45), "book", { lecture: 0 }),
+    s(t(19), t(21), "math", { hours: 2 }),
+    s(t(21, 15), t(22, 45), "book", { lecture: 0 }),
+    QBANK,
+  ],
+  "ramadan-thursday": [
+    EXAMS,
+    s(t(9), t(9, 30), "vocab"),
+    s(t(9, 30), t(10, 30), "video", { lecture: 0 }),
+    s(t(16, 30), t(17, 45), "video", { lecture: 1 }),
+    s(t(19), t(20, 50), "book", { lecture: 0 }),
+    s(t(21), t(22, 50), "book", { lecture: 1 }),
+    QBANK,
+  ],
+  "ramadan-off": [
+    EXAMS,
+    s(t(9), t(9, 30), "vocab"),
+    s(t(9, 30), t(11, 30), "math", { hours: 2 }),
+    s(t(11, 30), t(12, 45), "video", { lecture: 0 }),
+    s(t(12, 45), t(13, 45), "math", { hours: 1 }),
+    s(t(14), t(16, 30), "book", { lecture: 0 }),
+    s(t(16, 30), t(17, 30), "math", { hours: 1 }),
+    s(t(19), t(20, 15), "video", { lecture: 1 }),
+    s(t(20, 20), t(22, 20), "book", { lecture: 1 }),
+    QBANK,
+  ],
+  // The weekly exam is over before iftar: 3 h of weekly revision.
+  "ramadan-friday": [
+    EXAMS,
+    s(t(9), t(9, 30), "vocab"),
+    s(t(9, 30), t(11, 30), "math", { hours: 2 }),
+    s(t(11, 30), t(12, 45), "video", { lecture: 0 }),
+    s(t(14), t(15, 30), "weekly-revision"),
+    s(t(15, 30), t(17), "weekly-revision"),
+    s(t(17), t(17, 30), "weekly-exam"),
+    s(t(19), t(21, 30), "book", { lecture: 0 }),
+    s(t(21, 45), t(22, 45), "math", { hours: 1 }),
+    QBANK,
+  ],
+  "ramadan-revision": [
+    EXAMS,
+    s(t(9), t(9, 30), "vocab"),
+    s(t(9, 30), t(10, 30), "revision"),
+    s(t(16, 30), t(17, 45), "revision"),
+    s(t(19), t(22, 45), "revision"),
+    s(t(5, 20), t(8, 20), "revision"),
+  ],
+  "ramadan-revision-off": [
+    EXAMS,
+    s(t(9), t(9, 30), "vocab"),
+    s(t(9, 30), t(13), "revision"),
+    s(t(14), t(17, 30), "revision"),
+    s(t(19), t(22, 45), "revision"),
+    s(t(5, 20), t(8, 20), "revision"),
+  ],
 };
 
 /** Every start minute in any timetable: the scheduler loads the plan only near one of them. */
@@ -133,11 +205,18 @@ export function nearSession(minute: number): boolean {
 }
 
 export function dayType(input: {
+  /** The study day, `YYYY-MM-DD`: Ramadan has its own timetables. */
+  day: string;
   phase: "learning" | "revision";
   holiday: boolean;
   friday: boolean;
   thursday?: boolean;
 }): DayType {
+  const base = baseDayType(input);
+  return input.day >= RAMADAN.from && input.day <= RAMADAN.to ? `ramadan-${base}` : base;
+}
+
+function baseDayType(input: Omit<Parameters<typeof dayType>[0], "day">): BaseDayType {
   if (input.phase === "revision")
     return input.holiday || input.friday ? "revision-off" : "revision";
   if (input.holiday) return "off";
@@ -324,6 +403,7 @@ export type PlannedSession = Session & {
 
 /** The study day's sessions in order (08:30 first, the next morning last), with their items. */
 export function daySessions(type: DayType, items: readonly Placed[]): PlannedSession[] {
+  const base = baseOf(type);
   return [...TIMETABLE[type]]
     .sort((a, b) => dayOrder(a.startMin) - dayOrder(b.startMin))
     .map((x) => {
@@ -333,7 +413,7 @@ export function daySessions(type: DayType, items: readonly Placed[]): PlannedSes
         title:
           x.kind === "math"
             ? "Math practice"
-            : x.kind === "video" && (type === "office" || type === "thursday")
+            : x.kind === "video" && (base === "office" || base === "thursday")
               ? "Lecture video (1.25× speed)"
               : x.kind === "book" && x.startMin < t(18)
                 ? "Lecture book PDF"
@@ -387,8 +467,12 @@ const range = (from: number, to: number) =>
  * exam on the lecture (any time 8:30 am–11 pm the next day). The phone gets a
  * push SESSION_LEAD_MIN minutes before each.
  */
-export function printedTimetable(type: "office" | "thursday" | "off" | "friday"): TimetableRow[] {
-  const next = type === "friday" ? "Sat" : "next day";
+export function printedTimetable(
+  kind: "office" | "thursday" | "off" | "friday",
+  ramadan = false,
+): TimetableRow[] {
+  const type: DayType = ramadan ? `ramadan-${kind}` : kind;
+  const next = kind === "friday" ? "Sat" : "next day";
   const sessions = [...TIMETABLE[type]]
     .filter((x) => x.kind !== "exams")
     .sort((a, b) => dayOrder(a.startMin) - dayOrder(b.startMin));
@@ -398,15 +482,15 @@ export function printedTimetable(type: "office" | "thursday" | "off" | "friday")
       .reduce((sum, y) => sum + y.endMin - y.startMin, 0) / 60;
   let math = 0;
   let revision = 0;
-  const workDay = type === "office" || type === "thursday";
+  const workDay = kind === "office" || kind === "thursday";
   const rows = sessions.map((x): TimetableRow => {
-    const ab = type === "off" || type === "thursday" ? ` ${"AB"[x.lecture ?? 0]}` : "";
+    const ab = kind === "off" || kind === "thursday" ? ` ${"AB"[x.lecture ?? 0]}` : "";
     let label: string;
     switch (x.kind) {
       case "vocab":
         label = workDay
           ? "Vocabulary at the office"
-          : type === "friday"
+          : kind === "friday"
             ? "Vocabulary, and the week's words"
             : "Vocabulary";
         break;
@@ -415,10 +499,10 @@ export function printedTimetable(type: "office" | "thursday" | "off" | "friday")
         label = workDay
           ? "Math practice"
           : math === 1
-              ? (x.hours ?? 1) > 1
-                ? "Math videos"
-                : "Math video"
-              : "Math practice";
+            ? (x.hours ?? 1) > 1
+              ? "Math videos"
+              : "Math video"
+            : "Math practice";
         break;
       case "video":
         label = workDay
@@ -429,18 +513,18 @@ export function printedTimetable(type: "office" | "thursday" | "off" | "friday")
         label =
           workDay && x.startMin < t(18)
             ? "Lecture book PDF on the website, at the office: first reading"
-            : type === "office"
+            : kind === "office"
               ? "Lecture book: finish it, one-page summary sheet"
               : `Lecture${ab} book`;
         break;
       case "qbank":
         label = workDay
-          ? type === "thursday"
+          ? kind === "thursday"
             ? "Question bank, A and B"
             : "Question bank on the lecture"
-            : type === "off"
-              ? "Question bank, A and B"
-              : "Question bank";
+          : kind === "off"
+            ? "Question bank, A and B"
+            : "Question bank";
         break;
       case "weekly-revision":
         revision += 1;

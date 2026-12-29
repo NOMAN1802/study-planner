@@ -6,7 +6,7 @@ import { deleteSlot, resetRoutine, saveSlot } from "@/actions/workstation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { iconButton, plural } from "@/components/workstation/format";
+import { formatDay, iconButton, plural } from "@/components/workstation/format";
 import { cn } from "@/lib/utils";
 import {
   KIND_LABEL,
@@ -21,7 +21,7 @@ import {
   weekCycles,
 } from "@/lib/workstation/routine";
 import type { WsSlot } from "@/lib/workstation/server";
-import { SESSION_LEAD_MIN, printedTimetable } from "@/lib/workstation/session-reminders";
+import { RAMADAN, SESSION_LEAD_MIN, printedTimetable } from "@/lib/workstation/session-reminders";
 
 /** The default routine's weekly study cycles (7 a day on office days, 15 on Friday). */
 const TARGET = weekCycles(defaultRoutine());
@@ -262,7 +262,7 @@ const TIMETABLE_DAYS = [
   {
     type: "thursday",
     title: "Thursday",
-    note: "Office day · two lectures, one Math hour",
+    note: "Office day · two lectures, no Math",
   },
   {
     type: "off",
@@ -286,31 +286,49 @@ function Timetable() {
           that day.
         </p>
       </div>
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {TIMETABLE_DAYS.map((day) => (
-          <div key={day.type} className="rounded-sm border border-border bg-surface">
-            <header className="px-4 pt-3 pb-2 sm:px-5">
-              <h3 className="font-display text-sm font-medium tracking-tight">{day.title}</h3>
-              <p className="text-xs text-fg-muted">{day.note}</p>
-            </header>
-            <ul className="divide-y divide-border">
-              {printedTimetable(day.type).map((row) => (
-                <li key={row.time} className="flex gap-3 px-4 py-2 sm:px-5">
-                  <span className="w-32 shrink-0 font-mono text-xs text-fg-muted tabular-nums">
-                    {row.time}
-                  </span>
-                  <span className={cn("min-w-0 flex-1 text-sm", row.main && "font-medium")}>
-                    {row.label}
-                  </span>
-                  <span className="shrink-0 font-mono text-xs text-fg-muted tabular-nums">
-                    {row.length}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
+      <TimetableDays />
+      <div>
+        <h2 className="mt-2 font-display text-base font-medium tracking-tight">
+          Ramadan timetable
+        </h2>
+        <p className="text-sm text-fg-muted">
+          Used on its own from {formatDay(RAMADAN.from)} to {formatDay(RAMADAN.to)}, pushes
+          included. Up at 4:30 am for sehri, a 30-minute nap at lunch, nothing set from 5:45 to 7:00
+          pm around iftar, asleep by 11:00 pm.
+        </p>
       </div>
+      <TimetableDays ramadan />
     </section>
+  );
+}
+
+/** One table for each kind of day. */
+function TimetableDays({ ramadan = false }: { ramadan?: boolean }) {
+  return (
+    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+      {TIMETABLE_DAYS.map((day) => (
+        <div key={day.type} className="rounded-sm border border-border bg-surface">
+          <header className="px-4 pt-3 pb-2 sm:px-5">
+            <h3 className="font-display text-sm font-medium tracking-tight">{day.title}</h3>
+            <p className="text-xs text-fg-muted">{day.note}</p>
+          </header>
+          <ul className="divide-y divide-border">
+            {printedTimetable(day.type, ramadan).map((row) => (
+              <li key={row.time} className="flex gap-3 px-4 py-2 sm:px-5">
+                <span className="w-32 shrink-0 font-mono text-xs text-fg-muted tabular-nums">
+                  {row.time}
+                </span>
+                <span className={cn("min-w-0 flex-1 text-sm", row.main && "font-medium")}>
+                  {row.label}
+                </span>
+                <span className="shrink-0 font-mono text-xs text-fg-muted tabular-nums">
+                  {row.length}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
   );
 }
