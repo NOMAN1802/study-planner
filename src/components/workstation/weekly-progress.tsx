@@ -1,5 +1,6 @@
 import { formatDay } from "@/components/workstation/format";
 import { cn } from "@/lib/utils";
+import { formatScore } from "@/lib/workstation/exam";
 import type { DayMetrics, WeekProgress } from "@/lib/workstation/progress";
 import { DAILY_LECTURES } from "@/lib/workstation/schedule";
 
@@ -34,14 +35,14 @@ const COLUMNS: {
   { key: "math", label: "Math h", value: (m) => m.mathHours, show: String },
   { key: "words", label: "Words", value: (m) => m.words, show: String },
   { key: "daily", label: "Daily exams", value: (m) => m.dailyExams, show: String },
-  { key: "exams", label: "Weekly/final", value: (m) => m.exams, show: String },
+  { key: "exams", label: "Mocks/finals", value: (m) => m.exams, show: String },
   { key: "hours", label: "Study h", value: (m) => m.minutes, show: hours },
 ];
 
 /**
  * Week by week (Saturday–Friday): what was done against the plan, for
- * lectures, Math hours, words, exams and study hours, with the weekly exam's
- * score. The plan is the one made on the day it was last laid out.
+ * lectures, Math hours, words, exams and study hours, with the mock
+ * test's score. The plan is the one made on the day it was last laid out.
  */
 export function WeeklyProgress({ weeks }: { weeks: readonly WeekProgress[] }) {
   if (weeks.length === 0) return null;
@@ -75,9 +76,9 @@ export function WeeklyProgress({ weeks }: { weeks: readonly WeekProgress[] }) {
       <div className="overflow-x-auto px-4 pb-4 sm:px-5">
         <table className="w-full min-w-[46rem] text-sm">
           <caption className="sr-only">
-            Each week (Saturday to Friday): what was done against the plan as made on 16 Dec
-            (earlier weeks plan what was done), for lectures, Math hours, vocabulary words, exams
-            and study hours; the current week against the plan up to today.
+            Each week (Saturday to Friday): what was done against the plan, for lectures, Math
+            hours, vocabulary words, exams and study hours; the current week against the plan up to
+            today.
           </caption>
           <thead>
             <tr className="border-b border-border text-left text-xs text-fg-muted">
@@ -90,7 +91,7 @@ export function WeeklyProgress({ weeks }: { weeks: readonly WeekProgress[] }) {
                 </th>
               ))}
               <th scope="col" className="py-2 font-medium">
-                Weekly exam
+                Mock score
               </th>
             </tr>
           </thead>
@@ -143,17 +144,17 @@ export function WeeklyProgress({ weeks }: { weeks: readonly WeekProgress[] }) {
                     );
                   })}
                   <td className="py-2 text-xs whitespace-nowrap">
-                    {w.weeklyExam ? (
-                      w.weeklyExam.score !== null && w.weeklyExam.total !== null ? (
-                        `${w.weeklyExam.score}/${w.weeklyExam.total}`
-                      ) : (
-                        "Taken"
-                      )
-                    ) : upcoming ? (
-                      ""
-                    ) : (
+                    {w.mocks.length > 0 ? (
+                      w.mocks
+                        .map((m) =>
+                          m.score !== null && m.total !== null
+                            ? `${formatScore(m.score)}/${m.total}`
+                            : "Taken",
+                        )
+                        .join(" · ")
+                    ) : !upcoming && target.exams > 0 ? (
                       <span className="text-fg-muted">Not taken</span>
-                    )}
+                    ) : null}
                   </td>
                 </tr>
               );

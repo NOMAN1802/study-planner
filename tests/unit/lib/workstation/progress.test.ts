@@ -57,7 +57,7 @@ describe("weeklyProgress", () => {
     expect(weeks[1].totalDone - weeks[1].totalPlanned).toBe(-2);
   });
 
-  it("lists the week's daily exams and its weekly exam score", () => {
+  it("lists the week's daily exams and its mock scores", () => {
     const weeks = weeklyProgress({
       startDay: "2026-12-01",
       lastDay: "2026-12-18",
@@ -70,8 +70,8 @@ describe("weeklyProgress", () => {
         { kind: "WEEKLY", day: "2026-12-04", score: 38.5, total: 50 },
       ],
     });
-    expect(weeks[0]).toMatchObject({ dailyExams: 2, weeklyExam: { score: 38.5, total: 50 } });
-    expect(weeks[1]).toMatchObject({ dailyExams: 0, weeklyExam: null });
+    expect(weeks[0]).toMatchObject({ dailyExams: 2, mocks: [{ score: 38.5, total: 50 }] });
+    expect(weeks[1]).toMatchObject({ dailyExams: 0, mocks: [] });
   });
 
   it("compares each week's plan with what was done", () => {

@@ -63,7 +63,8 @@ export type WeekProgress = {
   totalPlanned: number;
   totalDone: number;
   dailyExams: number;
-  weeklyExam: { score: number | null; total: number | null } | null;
+  /** The week's mock tests (or weekly exams), in day order. */
+  mocks: { score: number | null; total: number | null }[];
   /** The week's plan (whole week, and up to today) against what was done. */
   compare: { planned: DayMetrics; plannedToDate: DayMetrics; done: DayMetrics };
 };
@@ -104,7 +105,6 @@ export function weeklyProgress(input: {
       totalDone += done;
     }
     const inWeek = input.exams.filter((e) => e.day >= start && e.day <= end);
-    const weekly = inWeek.find((e) => e.kind === "WEEKLY");
     const sum = (m: ReadonlyMap<string, DayMetrics> | undefined, upTo: string) =>
       days
         .filter((d) => d <= upTo)
@@ -119,7 +119,10 @@ export function weeklyProgress(input: {
       totalPlanned,
       totalDone,
       dailyExams: inWeek.filter((e) => e.kind === "DAILY").length,
-      weeklyExam: weekly ? { score: weekly.score, total: weekly.total } : null,
+      mocks: inWeek
+        .filter((e) => e.kind === "MOCK" || e.kind === "WEEKLY")
+        .sort((a, b) => a.day.localeCompare(b.day))
+        .map((e) => ({ score: e.score, total: e.total })),
       compare: {
         planned: sum(input.plannedMetrics, end),
         plannedToDate: sum(input.plannedMetrics, today),
