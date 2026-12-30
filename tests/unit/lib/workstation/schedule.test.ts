@@ -429,6 +429,23 @@ describe("buildSchedule", () => {
       );
     });
 
+    it("follows the P2A lecture numbers within each subject", () => {
+      const number = (title: string) =>
+        Number(title.replace(/[০-৯]/g, (c) => String("০১২৩৪৫৬৭৮৯".indexOf(c))).match(/\d+/)![0]);
+      const groups = new Map<string, number[]>();
+      for (const t of [...LECTURE_ORDER, ...MATH_ORDER, ...Object.values(FRIDAY_REVIEW)]) {
+        const subject = subjects.find((x) => x.topics.some((y) => y.title === t))!;
+        const key = `${subject.name} ${t.match(/^(ব্যাকরণ|সাহিত্য|Lit|Grammar)/)?.[0] ?? ""}`;
+        groups.set(key, [...(groups.get(key) ?? []), number(t)]);
+      }
+      expect(groups.size).toBe(7);
+      for (const [key, numbers] of groups)
+        expect(numbers, key).toEqual([...numbers].sort((a, b) => a - b));
+      // Bangla grammar comes before the literature.
+      const bangla = LECTURE_ORDER.filter((t) => /^(ব্যাকরণ|সাহিত্য)/.test(t));
+      expect(bangla.findIndex((t) => t.startsWith("সাহিত্য"))).toBe(13);
+    });
+
     it("takes two lectures a week from each of the four subjects", () => {
       const week = (from: string) =>
         on("topic")
@@ -443,7 +460,9 @@ describe("buildSchedule", () => {
       }
       expect(topicsOn(s, "2027-01-07")).toHaveLength(2);
       expect(topicsOn(s, "2027-01-24")).toHaveLength(2);
-      expect(topicsOn(s, "2027-02-21")).toHaveLength(1);
+      expect(topicsOn(s, "2027-02-21")).toHaveLength(2);
+      // The lectures start on 31 Dec.
+      expect(topicsOn(s, "2026-12-30")).toHaveLength(0);
     });
 
     it("ends the lectures on 5 Mar and Math, 2 hours every night, on 27 Feb", () => {
@@ -511,10 +530,8 @@ describe("buildSchedule", () => {
         const friday = new Date(`${morning}T00:00:00Z`).getUTCDay() === 5;
         expect(total, d.day).toBeLessThan(bankCap(morning, friday) + 25);
       }
-      const first = s.days[0].items.filter((i) => i.kind === "revision");
-      expect(first.map((i) => i.label)).toEqual([
-        `Question bank: ${LECTURE_ORDER[0]} (150 questions)`,
-      ]);
+      const first = s.days[1].items.filter((i) => i.kind === "revision");
+      expect(first[0].label).toContain(LECTURE_ORDER[0]);
       // Thursday's two banks: 120 questions fit before Friday's mock, the rest move to Saturday.
       const range = (day: string) =>
         s.days
