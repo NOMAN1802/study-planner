@@ -48,42 +48,23 @@ describe("session timetable", () => {
     expect(TIMETABLE.office.map((x) => clock(x.startMin))).toEqual([
       "8:30 am",
       "9:00 am",
+      "10:00 am",
       "3:30 pm",
-      "4:10 pm",
       "6:30 pm",
       "8:45 pm",
       "5:10 am",
-      "6:20 am",
     ]);
   });
 
-  it("has Thursday's two lectures: a video in each office session, Math and the books at home", () => {
-    expect(
-      TIMETABLE.thursday
-        .filter((x) => x.kind !== "exams")
-        .map((x) => `${clock(x.startMin)} ${x.kind}${x.lecture ?? ""}${x.hours ?? ""}`),
-    ).toEqual([
-      "9:00 am video0",
-      "10:00 am drill",
-      "10:20 am vocab",
-      "3:30 pm video1",
-      "6:30 pm math2",
-      "8:45 pm book",
-      "5:10 am book",
-      "6:20 am qbank",
-    ]);
-  });
-
-  it("keeps the office to the video, বিরচন and vocabulary, 9:00–10:30 and 3:30–4:30", () => {
-    for (const type of ["office", "thursday", "ramadan-office", "ramadan-thursday"] as const) {
+  it("keeps the office to বিরচন and vocabulary, 9:00–10:30, and the video, 3:30–4:30", () => {
+    for (const type of ["office", "ramadan-office"] as const) {
       const office = TIMETABLE[type].filter(
         (x) => x.kind !== "exams" && x.startMin >= at(8, 30) && x.startMin < at(18),
       );
       for (const x of office) {
         expect(["video", "drill", "vocab"], type).toContain(x.kind);
-        const inFirst = x.startMin >= at(9) && x.endMin <= at(10, 30);
-        const inSecond = x.startMin >= at(15, 30) && x.endMin <= at(16, 30);
-        expect(inFirst || inSecond, `${type} ${clock(x.startMin)}`).toBe(true);
+        const [from, to] = x.kind === "video" ? [at(15, 30), at(16, 30)] : [at(9), at(10, 30)];
+        expect(x.startMin >= from && x.endMin <= to, `${type} ${clock(x.startMin)}`).toBe(true);
       }
     }
   });
@@ -121,14 +102,7 @@ describe("session timetable", () => {
   });
 
   it("keeps Ramadan free around iftar and sehri, with the same work and no overlaps", () => {
-    for (const kind of [
-      "office",
-      "thursday",
-      "off",
-      "friday",
-      "revision",
-      "revision-off",
-    ] as const) {
+    for (const kind of ["office", "off", "friday", "revision", "revision-off"] as const) {
       const work = (type: keyof typeof TIMETABLE) =>
         TIMETABLE[type].filter((x) => x.kind !== "exams");
       const ramadan = [...work(`ramadan-${kind}`)].sort((a, b) => a.startMin - b.startMin);
@@ -149,11 +123,11 @@ describe("session timetable", () => {
 
   it("is due from its start (read 5 minutes ahead) for 10 minutes, once", () => {
     // At 8:55 the scheduler reads the plan at 9:00.
-    expect(dueSessions("office", at(9), new Set()).map((x) => x.kind)).toEqual(["video"]);
-    expect(dueSessions("office", at(9, 5), new Set()).map((x) => x.kind)).toEqual(["video"]);
+    expect(dueSessions("office", at(9), new Set()).map((x) => x.kind)).toEqual(["drill"]);
+    expect(dueSessions("office", at(9, 5), new Set()).map((x) => x.kind)).toEqual(["drill"]);
     expect(dueSessions("office", at(9, 10), new Set())).toEqual([]);
-    expect(dueSessions("office", at(9), new Set(["session-540-video"]))).toEqual([]);
-    expect(dueSessions("office", at(6, 20), new Set()).map((x) => x.kind)).toEqual(["qbank"]);
+    expect(dueSessions("office", at(9), new Set(["session-540-drill"]))).toEqual([]);
+    expect(dueSessions("office", at(5, 10), new Set()).map((x) => x.kind)).toEqual(["qbank"]);
     expect(nearSession(at(15, 30))).toBe(true);
     expect(nearSession(at(14))).toBe(false);
   });
@@ -164,22 +138,21 @@ describe("sessionMessage", () => {
 
   it("says what each session of an office day is for", () => {
     const msg = (h: number, m = 0) => sessionMessage(session("office", h, m), ctx);
-    expect(msg(9)).toEqual({
+    expect(msg(15, 30)).toEqual({
       title: "⏰ In 5 min: Lecture video",
-      body: "Lit 07: The Victorian Period\n9:00 am–10:30 am",
+      body: "Lit 07: The Victorian Period\n3:30 pm–4:30 pm",
       url: "/work-station",
     });
-    expect(msg(15, 30)?.title).toBe("⏰ In 5 min: বিরচন");
-    expect(msg(15, 30)?.body).toBe("এককথায় প্রকাশ\n3:30 pm–4:10 pm");
-    expect(msg(16, 10)?.title).toBe("⏰ In 5 min: Vocabulary");
-    expect(msg(16, 10)?.body).toContain("Words 41–44");
+    expect(msg(9)?.title).toBe("⏰ In 5 min: বিরচন");
+    expect(msg(9)?.body).toBe("এককথায় প্রকাশ\n9:00 am–10:00 am");
+    expect(msg(10)?.title).toBe("⏰ In 5 min: Vocabulary");
+    expect(msg(10)?.body).toContain("Words 41–44");
     // Both of the day's Math hours in the evening, at home.
     expect(msg(18, 30)?.title).toBe("⏰ In 5 min: Math");
     expect(msg(18, 30)?.body).toContain("Math 05 · hour 3 of 6\nMath 05 · hour 4 of 6");
     expect(msg(20, 45)?.title).toBe("⏰ In 5 min: Lecture book");
-    expect(msg(5, 10)?.title).toBe("⏰ In 5 min: Rest of the lecture book");
-    expect(msg(6, 20)?.title).toBe("⏰ In 5 min: Question bank");
-    expect(msg(6, 20)?.body).toBe("Lit 07: The Victorian Period\n6:20 am–8:20 am");
+    expect(msg(5, 10)?.title).toBe("⏰ In 5 min: Question bank");
+    expect(msg(5, 10)?.body).toBe("Lit 07: The Victorian Period\n5:10 am–8:20 am");
   });
 
   it("stays quiet when the session's work is already ticked or not planned", () => {
@@ -189,12 +162,12 @@ describe("sessionMessage", () => {
     expect(sessionMessage(session("office", 8, 30), ctx)).toBeNull();
   });
 
-  it("says a daily exam is open, any time", () => {
+  it("says until when the daily exam is open", () => {
     const m = sessionMessage(session("office", 8, 30), {
       ...ctx,
       dailyExamsDue: ["Lit 06: The Romantic Period"],
     });
-    expect(m?.title).toBe("⏰ In 5 min: Daily exam open, any time");
+    expect(m?.title).toBe("⏰ In 5 min: Daily exam open until 10:30 pm");
     expect(m?.body).toContain("Lit 06: The Romantic Period (20 questions, 15 min)");
   });
 
@@ -228,87 +201,79 @@ describe("sessionMessage", () => {
 describe("Today's timetable", () => {
   it("gives each office-day item its time in the routine", () => {
     expect(itemTimes("office", officeDay)).toEqual([
-      "3:30–4:10 pm",
-      "4:10–4:30 pm",
+      "9:00–10:00 am",
+      "10:00–10:30 am",
       "6:30–8:30 pm",
-      "Video 9:00–10:30 am · Book 8:45–10:45 pm · Book next morning 5:10–6:20 am",
+      "Video 3:30–4:30 pm · Book 8:45–10:45 pm",
       "6:30–8:30 pm",
-      "Next morning 6:20–8:20 am",
+      "Next morning 5:10–8:20 am",
     ]);
   });
 
   it("lists the sessions in the study day's order, the question bank last", () => {
     const sessions = daySessions("office", officeDay);
     expect(sessions.map((x) => [clock(x.startMin), x.title])).toEqual([
-      ["8:30 am", "Daily exam, any time"],
-      ["9:00 am", "Lecture video"],
-      ["3:30 pm", "বিরচন"],
-      ["4:10 pm", "Vocabulary"],
+      ["8:30 am", "Daily exam"],
+      ["9:00 am", "বিরচন"],
+      ["10:00 am", "Vocabulary"],
+      ["3:30 pm", "Lecture video"],
       ["6:30 pm", "Math"],
       ["8:45 pm", "Lecture book"],
-      ["5:10 am", "Rest of the lecture book"],
-      ["6:20 am", "Question bank"],
+      ["5:10 am", "Question bank"],
     ]);
     expect(sessions.at(-1)).toMatchObject({ nextMorning: true, items: [5] });
   });
 });
 
 describe("printedTimetable", () => {
-  const rows = (type: "office" | "thursday" | "off" | "friday") =>
+  const rows = (type: "office" | "off" | "friday") =>
     printedTimetable(type).map((r) => `${r.time} | ${r.label} | ${r.length}`);
 
   const EXAM_ROW =
-    "any time | Daily exam, 20 questions: after the question bank, until you sleep the day after | 15 min";
+    "8:30 am–10:30 pm | Daily exam on yesterday's lecture, 20 questions, any time in between | 15 min";
 
-  it("lists an office day as printed, ending with the daily exam", () => {
+  it("lists an office day as printed, the daily exam first", () => {
     expect(rows("office")).toEqual([
-      "9:00–10:30 am | Lecture video | 1 h 30",
-      "3:30–4:10 pm | বিরচন | 40 min",
-      "4:10–4:30 pm | Vocabulary | 20 min",
+      EXAM_ROW,
+      "9:00–10:00 am | বিরচন | 1 h",
+      "10:00–10:30 am | Vocabulary | 30 min",
+      "3:30–4:30 pm | Lecture video | 1 h",
       "6:30–8:30 pm | Math | 2 h",
       "8:45–10:45 pm | Lecture book | 2 h",
-      "next day 5:10–6:20 am | Rest of the lecture book | 1 h 10",
-      "next day 6:20–8:20 am | Question bank | 2 h",
-      EXAM_ROW,
+      "next day 5:10–8:20 am | Question bank | 3 h 10",
     ]);
   });
 
-  it("lists Thursday with both lectures", () => {
-    expect(rows("thursday").slice(0, 6)).toEqual([
-      "9:00–10:00 am | First lecture video | 1 h",
-      "10:00–10:20 am | বিরচন | 20 min",
-      "10:20–10:30 am | Vocabulary | 10 min",
-      "3:30–4:30 pm | Second lecture video | 1 h",
+  it("puts Friday's mock at 10:00–11:30, then solving it and the lectures", () => {
+    expect(rows("friday")).toEqual([
+      EXAM_ROW,
+      "8:30–9:10 am | বিরচন | 40 min",
+      "9:10–9:30 am | Vocabulary | 20 min",
+      "10:00–11:30 am | Mock test on the week's lectures, 150 questions | 1 h 30",
+      "11:30 am–12:45 pm | Mark the mock, solve the wrong ones | 1 h 15",
+      "2:30–3:15 pm | Solve the blank ones | 45 min",
+      "3:15–6:15 pm | Lecture videos | 3 h",
       "6:30–8:30 pm | Math | 2 h",
       "8:45–10:45 pm | Lecture books | 2 h",
+      "Sat 5:10–6:20 am | Rest of the lecture books | 1 h 10",
+      "Sat 6:20–8:20 am | Question bank | 2 h",
     ]);
-  });
-
-  it("puts Friday's mock at 10:00–11:30, then solving it and one lecture", () => {
-    const friday = rows("friday");
-    expect(friday).toContain("10:00–11:30 am | Mock test, 150 questions | 1 h 30");
-    expect(friday).toContain("11:30 am–12:30 pm | Mark the mock | 1 h");
-    expect(friday).toContain("2:30–4:00 pm | Solve every wrong and blank question | 1 h 30");
-    expect(friday).toContain("4:00–5:15 pm | Lecture video | 1 h 15");
-    expect(friday).toContain("Sat 6:20–8:20 am | Question bank | 2 h");
-    expect(friday.at(-1)).toBe(EXAM_ROW);
   });
 
   it("moves the evening after iftar in Ramadan", () => {
     const ramadan = printedTimetable("office", true).map((r) => `${r.time} | ${r.label}`);
     expect(ramadan).toContain("7:00–9:00 pm | Math");
     expect(ramadan).toContain("9:10–10:15 pm | Lecture book");
-    expect(ramadan).toContain("next day 5:20–6:20 am | Rest of the lecture book");
+    expect(ramadan).toContain("next day 5:20–8:20 am | Question bank");
   });
 });
 
 describe("study load and now/next", () => {
   it("counts an office day's sessions and hours, the daily exam included", () => {
-    // Video 1 h 30, বিরচন 40 min, vocabulary 20 min, Math 2 h, book 2 h and
-    // 1 h 10 the next morning, question bank 2 h.
-    expect(studyLoad("office", officeDay)).toEqual({ sessions: 7, minutes: 580 });
+    // বিরচন 1 h, vocabulary 30 min, video 1 h, Math 2 h, book 2 h, question bank 3 h 10.
+    expect(studyLoad("office", officeDay)).toEqual({ sessions: 6, minutes: 580 });
     expect(studyLoad("office", officeDay, { dailyExam: true })).toEqual({
-      sessions: 8,
+      sessions: 7,
       minutes: 595,
     });
     expect(hoursLabel(600)).toBe("10 h");
@@ -319,14 +284,13 @@ describe("study load and now/next", () => {
   it("finds the session going on and the next one, the next morning last", () => {
     const sessions = daySessions("office", officeDay);
     const at = (h: number, m = 0) => nowAndNext(sessions, h * 60 + m);
-    expect(at(9, 10).now?.kind).toBe("video");
-    expect(at(9, 10).next?.kind).toBe("drill");
+    expect(at(9, 10).now?.kind).toBe("drill");
+    expect(at(9, 10).next?.kind).toBe("vocab");
     expect(at(12).now).toBeNull();
-    expect(at(12).next?.kind).toBe("drill");
+    expect(at(12).next?.kind).toBe("video");
     expect(at(19).now?.kind).toBe("math");
     expect(at(22).now?.kind).toBe("book");
-    expect(at(22).next?.kind).toBe("book");
-    expect(at(6).now?.kind).toBe("book");
+    expect(at(22).next?.kind).toBe("qbank");
     expect(at(7).now?.kind).toBe("qbank");
     expect(at(7).next).toBeNull();
   });

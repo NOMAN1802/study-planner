@@ -21,7 +21,6 @@ export const KIND_TEXT: Record<ItemKind, string> = {
   side: "Math track",
   daily: "Vocabulary",
   drill: "বিরচন",
-  reading: "English literature",
   "weekly-revision": "After the mock",
   "weekly-exam": "Weekly exam",
   "subject-revision": "Subject revision",

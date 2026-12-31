@@ -5,7 +5,6 @@ import { prisma } from "@/lib/prisma";
 import {
   DAY_START_MIN,
   FRIDAY,
-  THURSDAY,
   formatMinute,
   localNow,
   studyCyclesByWeekday,
@@ -36,7 +35,6 @@ import {
   BANK_PER_LECTURE,
   DRILLS,
   FIRST_MORNING,
-  FRIDAY_REVIEW,
   LECTURE_COUNTS,
   LECTURE_ORDER,
   MATH_ORDER,
@@ -48,7 +46,6 @@ import {
   WORD_GROUPS_AGAIN,
   bankCap,
   inExam,
-  isReread,
 } from "@/lib/workstation/bcs-52-plan";
 import { weeklyProgress, type DayMetrics, type WeekProgress } from "@/lib/workstation/progress";
 import { dayType, studyLoad } from "@/lib/workstation/session-reminders";
@@ -231,7 +228,6 @@ export async function getWorkstationData(
       done: t.doneAt !== null,
       doneDay: t.doneAt ? studyDayKeyOf(t.doneAt, tz) : null,
       spentCycles: spent.get(t.id) ?? 0,
-      reread: isReread(t.title),
       book: LECTURE_BOOK_SLICES[t.title]?.chapters ?? null,
       questions: questionCount(
         { subject: s.name, lecture: t.title },
@@ -271,10 +267,7 @@ export async function getWorkstationData(
   const doneToday = cyclesByDay[today] ?? 0;
 
   // Lectures studied today: ticked done today, plus older timer cycles on a lecture.
-  // A lecture that is only read again uses up none of the day's lectures.
-  const studiedToday = new Set(
-    mainLectures.filter((t) => t.doneDay === today && !isReread(t.title)).map((t) => t.id),
-  );
+  const studiedToday = new Set(mainLectures.filter((t) => t.doneDay === today).map((t) => t.id));
   for (const s of sessions) {
     if (s.topicId && !dailyTaskIds.has(s.taskId) && studyDayKeyOf(s.startedAt, tz) === today) {
       studiedToday.add(s.topicId);
@@ -322,13 +315,10 @@ export async function getWorkstationData(
       cap: bankCap,
       opening: FIRST_MORNING,
       studied: mainLectures.flatMap((t) =>
-        t.doneDay && t.doneDay >= PLAN_FROM && !isReread(t.title)
-          ? [{ day: t.doneDay, topicId: t.id }]
-          : [],
+        t.doneDay && t.doneDay >= PLAN_FROM ? [{ day: t.doneDay, topicId: t.id }] : [],
       ),
     },
     solveMock: "Mark the mock, then solve every wrong and unanswered question",
-    reading: FRIDAY_REVIEW,
   };
   const withStudied = (sideHoursToday: number, counts: (day: string) => boolean): DatedPlan => ({
     ...dated,
@@ -488,7 +478,6 @@ export async function getWorkstationData(
       phase: daysBetweenKeys(plan.startDay, day) < plan.learningDays ? "learning" : "revision",
       holiday: holidaySet.has(day),
       friday: weekdayOf(day) === FRIDAY,
-      thursday: weekdayOf(day) === THURSDAY,
     });
   const mainIds = new Set(mainLectures.map((t) => t.id));
   const doneMetrics = new Map<string, DayMetrics>();
@@ -502,7 +491,6 @@ export async function getWorkstationData(
     if (
       kind === "side" ||
       kind === "drill" ||
-      kind === "reading" ||
       kind === "revision" ||
       kind === "weekly-revision" ||
       kind === "subject-revision"

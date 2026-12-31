@@ -10,7 +10,6 @@ import { cn } from "@/lib/utils";
 import { WEEKDAY_SHORT } from "@/lib/workstation/routine";
 import {
   DAILY_LECTURES,
-  THURSDAY_LECTURES,
   WORDS_PER_DAY,
   HOLIDAY_LECTURES,
   type PlanDay,
@@ -105,10 +104,10 @@ export function PlanTab({
         >
           <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
           <span>
-            At {DAILY_LECTURES} lecture a day ({THURSDAY_LECTURES} on Thursdays, {HOLIDAY_LECTURES}{" "}
-            on holidays) the remaining lectures run {plural(-schedule.bufferDays, "day")} past the
-            learning phase. Catch up with extra lectures from the Today page once today&apos;s are
-            done, or add learning days.
+            At {DAILY_LECTURES} lecture a day (up to 3 on a Friday, {HOLIDAY_LECTURES} on holidays)
+            the remaining lectures run {plural(-schedule.bufferDays, "day")} past the learning
+            phase. Catch up with extra lectures from the Today page once today&apos;s are done, or
+            add learning days.
           </span>
         </p>
       ) : null}

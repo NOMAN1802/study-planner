@@ -5,14 +5,14 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { startExam, type StartExamState } from "@/actions/exam";
 import { Button } from "@/components/ui/button";
-import { formatDay, secondaryLink } from "@/components/workstation/format";
+import { secondaryLink } from "@/components/workstation/format";
 import { EXAM_SPEC } from "@/lib/workstation/exam";
 import type { ExamChoices } from "@/lib/workstation/exam-server";
 
 /**
- * One-click daily exam on the lectures just finished, the ones closing first
+ * One-click daily exam on yesterday's lectures
  * (see dailyExamDueDay) — the same default as the Exams tab, where other topics
- * can be picked. No fixed time: open until the night of dailyClosesOn.
+ * can be picked. Open from 8:30 am to 10:30 pm, any time in between.
  */
 export function TodayExam({ choices }: { choices: ExamChoices }) {
   const [state, action, pending] = useActionState<StartExamState, FormData>(startExam, {});
@@ -38,12 +38,8 @@ export function TodayExam({ choices }: { choices: ExamChoices }) {
               : questions > 0
                 ? `${questions} questions · ${EXAM_SPEC.DAILY.minutes} min · from ${today.length} ${
                     today.length === 1 ? "lecture" : "lectures"
-                  } just finished${
-                    choices.dailyClosesOn
-                      ? ` · any time until you sleep on ${formatDay(choices.dailyClosesOn)}`
-                      : ""
-                  }`
-                : "Tick a lecture done once its lecture book is read (ones with questions in the bank) to unlock it"}
+                  } of yesterday · ${choices.dailyOpen ? "open until 10:30 pm" : "open from 8:30 am to 10:30 pm"}`
+                : "Tick a lecture done once its book is read: its exam opens the next day, 8:30 am to 10:30 pm"}
           </p>
         </div>
       </div>
@@ -57,7 +53,12 @@ export function TodayExam({ choices }: { choices: ExamChoices }) {
           {today.map((t) => (
             <input key={t.id} type="hidden" name="topicId" value={t.id} />
           ))}
-          <Button size="sm" type="submit" loading={pending} disabled={questions === 0}>
+          <Button
+            size="sm"
+            type="submit"
+            loading={pending}
+            disabled={questions === 0 || !choices.dailyOpen}
+          >
             Take today&apos;s exam
           </Button>
           {state.error ? (

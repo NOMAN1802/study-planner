@@ -43,7 +43,7 @@ export type ReminderContext = {
   phase: "before" | "learning" | "revision" | "after";
   /** Today's planned items, each ticked done or not. */
   items: readonly TodayItem[];
-  /** A daily exam that can only still be taken tonight. */
+  /** Yesterday's lectures still wait for their daily exam, which closes tonight. */
   dailyExamCloses: boolean;
   /** Days ahead (+) or behind (−) the planned learning end. */
   bufferDays: number;
@@ -140,7 +140,7 @@ export function reminderMessage(kind: ReminderKind, ctx: ReminderContext): Remin
   // Evening: what is still open.
   const open: string[] = [];
   for (const l of lectures) if (!l.done) open.push(`Lecture: ${l.label}`);
-  if (ctx.dailyExamCloses) open.push(`Daily exam, last night for it (${exam("DAILY")})`);
+  if (ctx.dailyExamCloses) open.push(`Daily exam, open until 10:30 pm (${exam("DAILY")})`);
   if (weekly && !weekly.done) open.push(`Weekly exam (${exam("WEEKLY")})`);
   if (final && !final.done)
     open.push(`${subjectOf(final.label)} final exam (${exam("SUBJECT_FINAL")})`);

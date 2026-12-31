@@ -20,7 +20,6 @@ import { cn } from "@/lib/utils";
 import {
   DAY_START_MIN,
   FRIDAY,
-  THURSDAY,
   formatMinute,
   studyCyclesByWeekday,
   weekCycles,
@@ -82,7 +81,6 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
         : "learning",
     holiday: data.isHoliday,
     friday: now.weekday === FRIDAY,
-    thursday: now.weekday === THURSDAY,
   });
   const times = itemTimes(type, items);
   const dailyExamsDue = (exam?.topics ?? []).filter((t) => t.dailyDue).map((t) => t.lecture);
@@ -120,7 +118,6 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
             phase: nextDay.phase === "revision" ? "revision" : "learning",
             holiday: plan.holidays.includes(nextDay.day),
             friday: weekdayOf(nextDay.day) === FRIDAY,
-            thursday: weekdayOf(nextDay.day) === THURSDAY,
           });
           const first = daySessions(t, nextDay.items).find(
             (x) => x.kind !== "exams" && x.items.length > 0,
@@ -163,7 +160,7 @@ export function TodayTab({ data, exam }: { data: WorkstationData; exam: ExamChoi
           ),
           {
             label: "Daily exam",
-            time: "any time after it, until you sleep the day after",
+            time: "the next day, 8:30 am–10:30 pm",
             state: topicDone && !dueIds.has(item.topicId) ? "done" : "todo",
           },
         ];

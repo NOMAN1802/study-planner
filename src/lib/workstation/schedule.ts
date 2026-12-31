@@ -5,7 +5,7 @@
  *
  * Days 1…learningDays: subjects one at a time (in order), new vocabulary words
  * in a 30-minute office session (no study cycles; see wordsFor), one lecture a
- * day, two on Thursdays and holidays (lecturesFor), with the rest of the study
+ * day, two on holidays (lecturesFor), with the rest of the study
  * session spent on the question bank of the day's lectures. Fridays also hold the weekly revision (4 h) + exam,
  * except on a holiday. Revision-only lectures (PlanTopic.revisionOnly) wait for
  * their subject's revision days.
@@ -50,21 +50,17 @@ export const DAILY_LECTURES = 1;
 export const FRIDAY_LECTURES = 1;
 /** Holidays (a Friday one too): two lectures and no weekly exam. */
 export const HOLIDAY_LECTURES = 2;
-/** Thursday, an office day: an extra lecture (user's choice, 23 Dec 2026). */
-export const THURSDAY_LECTURES = 2;
-
 /**
  * Planned lectures for a day. Extra ones done with spare time move the plan
  * forward; missed ones push it out until caught up with extra lectures.
  */
 export function lecturesFor(weekday: number, holiday = false): number {
   if (holiday) return HOLIDAY_LECTURES;
-  if (weekday === THURSDAY) return THURSDAY_LECTURES;
   return weekday === FRIDAY ? FRIDAY_LECTURES : DAILY_LECTURES;
 }
 /** New vocabulary words a day from P2A_WORDS_FROM: the P2A list, in place of the video course's. */
 export const WORDS_PER_DAY = 7;
-export const P2A_WORDS_FROM = "2026-12-30";
+export const P2A_WORDS_FROM = "2027-01-01";
 /** New words a day before that. */
 export const WORDS_PER_DAY_BEFORE = 4;
 /** New words on Saturday before WORDS_EVERY_DAY_FROM, making up for Friday. */
@@ -114,8 +110,6 @@ export type PlanTopic = {
   spentCycles: number;
   /** Studied on the subject's revision days, not in the lecture order. */
   revisionOnly?: boolean;
-  /** Studied before the plan and only read again (dated plan): never planned as a lecture. */
-  reread?: boolean;
   /** Questions in the bank for it (dated plan: the mornings' question bank). */
   questions?: number;
 };
@@ -174,8 +168,6 @@ export type DatedPlan = {
   };
   /** After a Friday's mock. */
   solveMock: string;
-  /** A lecture to read again on a day. */
-  reading: Readonly<Record<string, string>>;
 };
 
 export type ScheduleInput = {
@@ -241,7 +233,6 @@ export type ItemKind =
   | "side"
   | "daily"
   | "drill"
-  | "reading"
   | "weekly-revision"
   | "weekly-exam"
   | "subject-revision"
@@ -316,7 +307,7 @@ function learningQueue(
   for (const s of subjects) {
     if (s.isDaily || s.sideTrack) continue;
     for (const t of s.topics) {
-      if (t.done || t.reread || inRevision(t, s.id, revisionSubjects)) continue;
+      if (t.done || inRevision(t, s.id, revisionSubjects)) continue;
       queue.push({
         learning: true,
         kind: "topic",
@@ -416,7 +407,6 @@ function dailyTopicFor(subject: PlanSubject | undefined, word: number) {
 const RANK: Record<ItemKind, number> = {
   daily: 0,
   drill: 0,
-  reading: 7.5,
   side: 8,
   "subject-revision": 2,
   "subject-final": 3,
@@ -776,8 +766,6 @@ export function buildSchedule(input: ScheduleInput): Schedule {
         label: input.fridayMocks?.[day]?.label ?? "Full mock test (150 questions, 90 min)",
       });
     }
-    const reading = dated?.reading[day];
-    if (reading) items.push({ kind: "reading", cycles: 0, label: `Read again: ${reading}` });
     for (const b of bankOf(day, lecturedIds)) {
       const all = topicOf.get(b.topicId)?.t.questions ?? 0;
       const whole = b.from === 1 && b.to === all;
@@ -909,7 +897,7 @@ function projectSubjects(
     .filter((s) => !s.isDaily)
     .map((s): SubjectProjection => {
       const doneTopics = s.topics.filter((t) => t.done).length;
-      const finished = (s.finalDone || s.sideTrack) && s.topics.every((t) => t.done || t.reread);
+      const finished = (s.finalDone || s.sideTrack) && s.topics.every((t) => t.done);
       let status: SubjectProjection["status"] = "upcoming";
       if (finished) status = "done";
       // A side track runs alongside the subject order: always current until done.

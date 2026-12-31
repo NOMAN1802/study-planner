@@ -7,9 +7,9 @@ import { parseLocalDateTime } from "@/lib/dates";
 import { addDays, weekdayOf } from "@/lib/planner";
 import { prisma } from "@/lib/prisma";
 import { REVISION_PLAN, SIDE_TRACK_SUBJECTS } from "@/lib/workstation/bcs-syllabus";
-import { P2A_WORDS, isReread } from "@/lib/workstation/bcs-52-plan";
+import { P2A_WORDS } from "@/lib/workstation/bcs-52-plan";
 import { EXAM_SPEC } from "@/lib/workstation/exam";
-import { FRIDAY, THURSDAY } from "@/lib/workstation/routine";
+import { FRIDAY } from "@/lib/workstation/routine";
 import { SIDE_LECTURE_HOURS, topicFinishDays, wordsFor } from "@/lib/workstation/schedule";
 import { getWorkstationData } from "@/lib/workstation/server";
 import {
@@ -169,7 +169,6 @@ async function main() {
           : "revision",
       holiday: holidays.has(day),
       friday: weekdayOf(day) === FRIDAY,
-      thursday: weekdayOf(day) === THURSDAY,
     });
   const studyText = (
     day: string,
@@ -185,7 +184,7 @@ async function main() {
 
   // ---------- Key dates ----------
   const lastLecture = lectureSubjects
-    .flatMap((x) => x.topics.filter((t) => !isReread(t.title)).map(finishOf))
+    .flatMap((x) => x.topics.map(finishOf))
     .filter((v): v is string => Boolean(v))
     .sort()
     .at(-1);
@@ -411,7 +410,6 @@ async function main() {
     .map((x) => {
       const f = finals.get(x.id);
       const last = x.topics
-        .filter((t) => !isReread(t.title))
         .map(finishOf)
         .filter((v): v is string => Boolean(v))
         .sort()
@@ -429,17 +427,10 @@ async function main() {
     const from = addDays(revisionStart, offset);
     offset += b.days;
     const to = addDays(revisionStart, offset - 1);
-    const extra = b.subjects.flatMap((name) => {
-      const x = data.subjects.find((y) => y.name === name);
-      return (x?.topics ?? [])
-        .filter((t) => isReread(t.title) && !t.done)
-        .map((t) => shortTitle(t.title));
-    });
     const label =
       b.subjects.length === 0
         ? (b.label ?? "Whole syllabus, mock test")
-        : b.subjects.map((x) => SHORT[x] ?? x).join(" and ") +
-          (extra.length ? `, plus ${extra.join(", ")}` : "");
+        : b.subjects.map((x) => SHORT[x] ?? x).join(" and ");
     return `<tr><td>${esc(label)}</td><td class="num">${b.days}</td><td>${b.days === 1 ? fmt(from) : `${fmt(from)} – ${fmt(to)}`}</td></tr>`;
   }).join("");
 
@@ -462,7 +453,7 @@ async function main() {
 
   // ---------- Summary ----------
   const left = lectureSubjects
-    .map((x) => [x, x.topics.filter((t) => !t.done && !isReread(t.title)).length] as const)
+    .map((x) => [x, x.topics.filter((t) => !t.done).length] as const)
     .filter(([, k]) => k > 0);
   const leftTotal = left.reduce((m, [, k]) => m + k, 0);
   const done = lectureSubjects.flatMap((x) => x.topics.filter((t) => t.done));

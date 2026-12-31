@@ -61,7 +61,7 @@ describe("default routine", () => {
   it("uses the question bank, lecture book and Math windows on office days", () => {
     const sat = routine.filter((s) => s.weekday === 6 && s.kind === "STUDY");
     expect(sat.map((s) => [s.label, formatMinute(s.startMin), formatMinute(s.endMin)])).toEqual([
-      ["Rest of the lecture book, question bank", "05:10", "08:20"],
+      ["Question bank", "05:10", "08:20"],
       ["Math", "18:30", "20:30"],
       ["Lecture book", "20:45", "22:45"],
     ]);
@@ -71,8 +71,8 @@ describe("default routine", () => {
         .filter((s) => s.weekday === 6 && s.label.includes("(at the office)"))
         .map((s) => [s.label, formatMinute(s.startMin), formatMinute(s.endMin)]),
     ).toEqual([
-      ["Lecture video (at the office)", "09:00", "10:30"],
-      ["বিরচন, vocabulary (at the office)", "15:30", "16:30"],
+      ["বিরচন, vocabulary (at the office)", "09:00", "10:30"],
+      ["Lecture video (at the office)", "15:30", "16:30"],
     ]);
   });
 
@@ -169,9 +169,9 @@ describe("study days run from the office to the next morning's lecture book", ()
   it("lists the day's slots, from the office to the next morning's lecture book", () => {
     const sat = studyDaySlots(routine, 6).map((s) => `${s.weekday}:${s.label}`);
     expect(sat).toEqual([
-      "6:Lecture video (at the office)",
-      "6:Office work",
       "6:বিরচন, vocabulary (at the office)",
+      "6:Office work",
+      "6:Lecture video (at the office)",
       "6:Office work",
       "6:Commute & rest",
       "6:Math",
@@ -179,7 +179,7 @@ describe("study days run from the office to the next morning's lecture book", ()
       "6:Lecture book",
       "6:Get ready for bed",
       "0:Wake up",
-      "0:Rest of the lecture book, question bank",
+      "0:Question bank",
       "0:Commute",
     ]);
   });

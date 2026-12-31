@@ -5,6 +5,7 @@ import {
   EXAM_SPEC,
   MOCK_SPEC,
   dailyExamDueDay,
+  dailyExamOpen,
   deadlineOf,
   examStats,
   archivedQuestions,
@@ -20,12 +21,7 @@ import {
   type QuestionInfo,
   type TakenExamKind,
 } from "@/lib/workstation/exam";
-import {
-  FULL_SYLLABUS_MOCKS_FROM,
-  MOCK_SUBJECTS,
-  inExam,
-  isReread,
-} from "@/lib/workstation/bcs-52-plan";
+import { FULL_SYLLABUS_MOCKS_FROM, MOCK_SUBJECTS, inExam } from "@/lib/workstation/bcs-52-plan";
 import { expandQuestionSources, questionCount } from "@/lib/workstation/question-sources";
 import { localNow, studyDayKeyOf } from "@/lib/workstation/routine";
 import type { ExamKind } from "@/schemas/workstation";
@@ -33,14 +29,14 @@ import type { ExamKind } from "@/schemas/workstation";
 /** Questions visible to a user: the shared bank plus any of their own. */
 const visibleTo = (userId: string) => ({ OR: [{ ownerId: null }, { ownerId: userId }] });
 
-/** The current study day, the two before and the week, in the user's timezone. */
+/** The current study day, the one before and the week, in the user's timezone. */
 export function examScope(user: CurrentUser, at = new Date()) {
-  const today = localNow(at, user.timezone).dayKey;
+  const { dayKey: today, minute } = localNow(at, user.timezone);
   const weekStart = startOfWeekKey(today, user.weekStartsOn);
   return {
     today,
     yesterday: addDays(today, -1),
-    dayBefore: addDays(today, -2),
+    minute,
     week: Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)),
   };
 }
@@ -101,8 +97,8 @@ export type FinalChoice = {
 export type ExamChoices = {
   topics: TopicChoice[];
   finals: FinalChoice[];
-  /** Last study day the due daily exam can be taken in (until bedtime), if one is due. */
-  dailyClosesOn: string | null;
+  /** Whether the daily exam's window (8:30 am to 10:30 pm) is open now. */
+  dailyOpen: boolean;
   /** Question-bank size, all subjects. */
   bankSize: number;
   inProgress: { id: string; kind: ExamKind; deadline: string } | null;
@@ -129,11 +125,7 @@ export async function getExamChoices(
       select: { id: true, kind: true, startedAt: true, durationSec: true },
     }),
     prisma.studyExam.findMany({
-      where: {
-        planId,
-        kind: "DAILY",
-        day: { in: [scope.today, scope.yesterday, scope.dayBefore] },
-      },
+      where: { planId, kind: "DAILY", day: scope.yesterday },
       select: { day: true },
     }),
   ]);
@@ -144,7 +136,7 @@ export async function getExamChoices(
 
   const dueDay = dailyExamDueDay(
     topics.filter((t) => questionCount(t, countOf) > 0).map((t) => t.doneDay),
-    scope,
+    scope.yesterday,
     dailyExamDays,
   );
 
@@ -177,7 +169,7 @@ export async function getExamChoices(
         dailyDue: dueDay !== null && t.doneDay === dueDay,
         doneThisWeek: t.doneDay !== null && week.has(t.doneDay),
       })),
-    dailyClosesOn: dueDay && addDays(dueDay, 2),
+    dailyOpen: dailyExamOpen(scope.minute),
     finals: [...finals.values()],
     bankSize: counts.reduce((n, c) => n + c._count._all, 0),
     inProgress:
@@ -245,8 +237,8 @@ export async function pickExamQuestions(
 
 /**
  * The question ids of a mock test, subject by subject like the real paper, each
- * with an equal share. A weekly mock is mostly about the lectures finished
- * since last Friday; from FULL_SYLLABUS_MOCKS_FROM on, about every lecture done.
+ * with an equal share. A weekly mock is about the lectures finished since
+ * last Friday; from FULL_SYLLABUS_MOCKS_FROM on, about every lecture done.
  */
 export async function pickMockQuestions(
   user: CurrentUser,
@@ -263,7 +255,7 @@ export async function pickMockQuestions(
       const all = topics.filter((t) => t.subject === subject);
       const isWeek = (t: PlanTopic) =>
         today < FULL_SYLLABUS_MOCKS_FROM && t.doneDay !== null && t.doneDay >= since;
-      const isDone = (t: PlanTopic) => t.doneDay !== null || isReread(t.lecture);
+      const isDone = (t: PlanTopic) => t.doneDay !== null;
       const [week, earlier, whole] = await Promise.all([
         poolFor(user.id, all.filter(isWeek)),
         poolFor(
@@ -299,7 +291,7 @@ export const clearedKey = (questionId: string) => `cleared:${questionId}`;
 
 export type ArchivedQuestion = ExamQuestion & { subject: string; answer: number };
 
-/** Both archives, newest first, with the answers: they are checked as you go. */
+/** The questions asked in real exams by their latest answer, newest first, with the answers. */
 export async function getArchives(
   user: CurrentUser,
   planId: string,
@@ -320,7 +312,7 @@ export async function getArchives(
     records: parseRecords(e.questions) ?? [],
   }));
   const ids = [...new Set(exams.flatMap((e) => e.records.map((r) => r.id)))];
-  if (ids.length === 0) return { wrong: [], blank: [] };
+  if (ids.length === 0) return { wrong: [], blank: [], correct: [] };
   const rows = await prisma.question.findMany({
     where: { AND: [visibleTo(user.id), { id: { in: ids } }] },
   });
@@ -345,7 +337,11 @@ export async function getArchives(
         source: q.source,
       };
     });
-  return { wrong: full(archives.wrong), blank: full(archives.blank) };
+  return {
+    wrong: full(archives.wrong),
+    blank: full(archives.blank),
+    correct: full(archives.correct),
+  };
 }
 
 export type ExamQuestion = {

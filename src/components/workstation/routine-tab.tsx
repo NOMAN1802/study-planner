@@ -258,18 +258,13 @@ function SlotForm({
 }
 
 const TIMETABLE_DAYS = [
-  { type: "office", title: "Saturday to Wednesday", note: "Office day · one lecture" },
-  {
-    type: "thursday",
-    title: "Thursday",
-    note: "Office day · two lectures",
-  },
+  { type: "office", title: "Saturday to Thursday", note: "Office day · one lecture" },
   {
     type: "off",
     title: "Off day",
     note: "A holiday that isn't a Friday · two lectures",
   },
-  { type: "friday", title: "Friday", note: "Mock test · one lecture" },
+  { type: "friday", title: "Friday", note: "Mock test · two or three lectures" },
 ] as const;
 
 /** The printed routine: the times the study sessions (and their pushes) follow. */
@@ -282,8 +277,8 @@ function Timetable() {
         </h2>
         <p className="text-sm text-fg-muted">
           Your phone gets a push {SESSION_LEAD_MIN} minutes before each session, when reminders are
-          on in Settings. Each lecture gets the rest of its book and its question bank the next
-          morning. The daily exam has no fixed time. Sleep is 11:00 pm to 5:00 am.
+          on in Settings. A lecture&apos;s question bank is solved the next morning, then its daily
+          exam is open from 8:30 am to 10:30 pm. Sleep is 11:00 pm to 5:00 am.
         </p>
       </div>
       <TimetableDays />

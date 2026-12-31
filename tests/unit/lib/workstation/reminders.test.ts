@@ -135,7 +135,7 @@ describe("reminderMessage — evening", () => {
     expect(m.title).toBe("⏰ Still open today");
     expect(m.body).toContain("• Lecture: Lit 06: The Romantic Period");
     expect(m.body).not.toContain("Lit 05");
-    expect(m.body).toContain("• Daily exam, last night for it (20 questions, 15 min)");
+    expect(m.body).toContain("• Daily exam, open until 10:30 pm (20 questions, 15 min)");
     expect(m.body).toContain("• বিরচন: এককথায় প্রকাশ");
     expect(m.body).toContain("• Vocabulary: Words 9–12");
   });

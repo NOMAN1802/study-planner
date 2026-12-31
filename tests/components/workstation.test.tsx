@@ -36,7 +36,7 @@ describe("RoutineTab", () => {
     expect(within(days[0]).getAllByText("Office").length).toBeGreaterThanOrEqual(1);
   });
 
-  it("shows the printed timetable for office days, Thursday, off days and Friday", () => {
+  it("shows the printed timetable for office days, off days and Friday", () => {
     render(<RoutineTab slots={slots} />);
     const timetable = screen.getByTestId("ws-timetable");
     expect(within(timetable).getByText(/push 5 minutes before each session/)).toBeInTheDocument();
@@ -46,19 +46,21 @@ describe("RoutineTab", () => {
         .map((h) => h.textContent),
     ).toEqual([
       // The usual timetable, then the Ramadan one.
-      ...["Saturday to Wednesday", "Thursday", "Off day", "Friday"],
-      ...["Saturday to Wednesday", "Thursday", "Off day", "Friday"],
+      ...["Saturday to Thursday", "Off day", "Friday"],
+      ...["Saturday to Thursday", "Off day", "Friday"],
     ]);
-    expect(within(timetable).getAllByText("9:10–10:15 pm")).toHaveLength(4);
-    expect(within(timetable).getAllByText("9:00–10:30 am")).toHaveLength(2);
-    expect(within(timetable).getAllByText(/^Daily exam, 20 questions/)).toHaveLength(8);
+    expect(within(timetable).getAllByText("9:10–10:15 pm")).toHaveLength(3);
+    expect(within(timetable).getAllByText("3:30–4:30 pm")).toHaveLength(2);
+    expect(within(timetable).getAllByText(/^Daily exam on yesterday/)).toHaveLength(6);
     expect(within(timetable).getAllByText("Sat 6:20–8:20 am")).toHaveLength(2);
   });
 
   it("warns when the week no longer adds up to 55", () => {
     render(
       <RoutineTab
-        slots={slots.filter((s) => !(s.weekday === 5 && s.label === "Mock test, mark it"))}
+        slots={slots.filter(
+          (s) => !(s.weekday === 5 && s.label === "Mock test, solve the wrong ones"),
+        )}
       />,
     );
     expect(screen.getByTestId("ws-routine-total")).toHaveTextContent("53");
@@ -75,11 +77,11 @@ describe("RoutineTab", () => {
 });
 
 describe("SetupForm", () => {
-  it("defaults to a 95 + 13 day plan from the given start", () => {
+  it("defaults to a 66 + 11 day plan from the given start", () => {
     render(<SetupForm defaultStart="2026-11-17" />);
     expect(screen.getByLabelText("First study day")).toHaveValue("2026-11-17");
-    expect(screen.getByLabelText("Learning days")).toHaveValue(95);
-    expect(screen.getByLabelText("Revision days")).toHaveValue(13);
+    expect(screen.getByLabelText("Learning days")).toHaveValue(66);
+    expect(screen.getByLabelText("Revision days")).toHaveValue(11);
     expect(screen.getByRole("button", { name: "Create study plan" })).toBeEnabled();
   });
 });

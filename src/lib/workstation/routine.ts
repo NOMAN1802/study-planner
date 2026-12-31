@@ -51,16 +51,21 @@ const OFFICE_DAY: Omit<Slot, "weekday">[] = [
     startMin: hm(5, 10),
     endMin: hm(8, 20),
     kind: "STUDY",
-    label: "Rest of the lecture book, question bank",
+    label: "Question bank",
   },
   { startMin: hm(8, 20), endMin: hm(9), kind: "PERSONAL", label: "Commute" },
-  { startMin: hm(9), endMin: hm(10, 30), kind: "OFFICE", label: "Lecture video (at the office)" },
+  {
+    startMin: hm(9),
+    endMin: hm(10, 30),
+    kind: "OFFICE",
+    label: "বিরচন, vocabulary (at the office)",
+  },
   { startMin: hm(10, 30), endMin: hm(15, 30), kind: "OFFICE", label: "Office work" },
   {
     startMin: hm(15, 30),
     endMin: hm(16, 30),
     kind: "OFFICE",
-    label: "বিরচন, vocabulary (at the office)",
+    label: "Lecture video (at the office)",
   },
   { startMin: hm(16, 30), endMin: hm(18), kind: "OFFICE", label: "Office work" },
   { startMin: hm(18), endMin: hm(18, 30), kind: "PERSONAL", label: "Commute & rest" },
@@ -82,26 +87,26 @@ const HOLIDAY: Omit<Slot, "weekday">[] = [
   { startMin: hm(8, 20), endMin: hm(8, 30), kind: "PERSONAL", label: "Break" },
   { startMin: hm(8, 30), endMin: hm(9, 30), kind: "STUDY", label: "বিরচন, vocabulary" },
   { startMin: hm(9, 30), endMin: hm(10), kind: "PERSONAL", label: "Breakfast" },
-  { startMin: hm(10), endMin: hm(12, 30), kind: "STUDY", label: "Mock test, mark it" },
-  { startMin: hm(12, 30), endMin: hm(14, 30), kind: "PERSONAL", label: "Jumu'ah & lunch" },
+  { startMin: hm(10), endMin: hm(12, 45), kind: "STUDY", label: "Mock test, solve the wrong ones" },
+  { startMin: hm(12, 45), endMin: hm(14, 30), kind: "PERSONAL", label: "Jumu'ah & lunch" },
   {
     startMin: hm(14, 30),
-    endMin: hm(17, 45),
+    endMin: hm(18, 15),
     kind: "STUDY",
-    label: "Solve the mock, lecture video",
+    label: "Solve the blank ones, lecture videos",
   },
-  { startMin: hm(17, 45), endMin: hm(18, 30), kind: "PERSONAL", label: "Rest" },
+  { startMin: hm(18, 15), endMin: hm(18, 30), kind: "PERSONAL", label: "Rest" },
   { startMin: hm(18, 30), endMin: hm(20, 30), kind: "STUDY", label: "Math" },
   { startMin: hm(20, 30), endMin: hm(20, 45), kind: "PERSONAL", label: "Break" },
-  { startMin: hm(20, 45), endMin: hm(22, 45), kind: "STUDY", label: "Lecture book" },
+  { startMin: hm(20, 45), endMin: hm(22, 45), kind: "STUDY", label: "Lecture books" },
   { startMin: hm(22, 45), endMin: hm(23), kind: "PERSONAL", label: "Get ready for bed" },
 ];
 
 /**
  * Office 09:00–18:00 Saturday–Thursday, Friday off. Sleep 23:00–05:00 every
  * night (6 hours). The order of work for a lecture: video at the office → Math
- * 6:30–8:30 pm → the lecture book that evening → the rest of the book and the
- * question bank the next morning → daily exam. An office study day: Math 2 +
+ * 6:30–8:30 pm → the lecture book that evening → the question bank the next
+ * morning → daily exam. An office study day: Math 2 +
  * lecture book 2 in the evening, then the next morning's 3 = 7 cycles (the
  * video, বিরচন and vocabulary are at the office); Friday (and holidays):
  * 1 + 2 + 3 + 2 + 2 + 3 = 13 — 55 a week.

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { DeleteExam, ExamForm, type ExamPreset } from "@/components/workstation/exam-form";
 import { ExamStart } from "@/components/workstation/exam-start";
 import type { ExamChoices } from "@/lib/workstation/exam-server";
-import { formatScore } from "@/lib/workstation/exam";
+import { formatScore, parseMarkingNote } from "@/lib/workstation/exam";
 import { Bar } from "@/components/workstation/ws-header";
 import { formatDay, isExam } from "@/components/workstation/format";
 import type { WorkstationData } from "@/lib/workstation/server";
@@ -20,6 +20,12 @@ export function ExamsTab({ data, choices }: { data: WorkstationData; choices: Ex
   const { schedule, subjects, exams, now } = data;
   const study = subjects.filter((s) => !s.isDaily);
   const name = new Map(subjects.map((s) => [s.id, s.name]));
+  const marks = exams.flatMap((e) => parseMarkingNote(e.note) ?? []);
+  const answers = [
+    { list: "correct", label: "Correct", n: marks.reduce((n, m) => n + m.correct, 0) },
+    { list: "wrong", label: "Wrong", n: marks.reduce((n, m) => n + m.wrong, 0) },
+    { list: "blank", label: "Not attempted", n: marks.reduce((n, m) => n + m.unanswered, 0) },
+  ];
   const horizon = addDays(now.dayKey, 21);
 
   const upcoming = schedule.days
@@ -103,9 +109,27 @@ export function ExamsTab({ data, choices }: { data: WorkstationData; choices: Ex
               <span className="text-xs text-fg-muted">{exams.length} recorded</span>
             ) : null}
           </header>
+          {marks.length > 0 ? (
+            <ul
+              className="grid grid-cols-3 divide-x divide-border border-y border-border"
+              aria-label="Answers in all exams"
+            >
+              {answers.map((a) => (
+                <li key={a.list}>
+                  <Link
+                    href={`/work-station/mistakes?list=${a.list}`}
+                    className="flex flex-col px-4 py-3 hover:bg-surface-2"
+                  >
+                    <span className="font-mono text-lg tabular-nums">{a.n}</span>
+                    <span className="text-xs text-fg-muted">{a.label}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {exams.length === 0 ? (
             <p className="p-4 text-sm text-fg-muted">
-              No results yet. Weekly exams fall on Fridays; a subject final follows each subject.
+              No results yet. A daily exam follows each lecture, a mock test every Friday.
             </p>
           ) : (
             <ul className="divide-y divide-border" aria-label="Exam results">

@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { answerArchived } from "@/actions/exam";
+import { AnswerList } from "@/components/workstation/answer-list";
 import { PracticeRunner } from "@/components/workstation/practice-runner";
 import { StationFrame, requireStation } from "@/components/workstation/station-frame";
 import { cn } from "@/lib/utils";
 import type { ArchiveKind } from "@/lib/workstation/exam";
 import { getArchives } from "@/lib/workstation/exam-server";
 
-export const metadata: Metadata = { title: "Mistakes · Study Station" };
+export const metadata: Metadata = { title: "Exam answers · Study Station" };
 
 /** Questions shown at once; the rest follow once these are solved. */
 const PAGE_SIZE = 50;
@@ -23,6 +24,11 @@ const LISTS: readonly { kind: ArchiveKind; label: string; empty: string }[] = [
     label: "Not attempted",
     empty: "Nothing here. Questions you leave blank in an exam or a mock collect here.",
   },
+  {
+    kind: "correct",
+    label: "Correct answers",
+    empty: "Nothing here. Questions you answer correctly in an exam or a mock collect here.",
+  },
 ];
 
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
@@ -35,7 +41,7 @@ const chip = (active: boolean) =>
     active ? "border-accent bg-accent/10 text-accent" : "border-border text-fg-muted hover:text-fg",
   );
 
-/** The two archives of exam questions, solved again until answered correctly. */
+/** Exam questions by their latest answer; the wrong and unanswered ones are solved again here. */
 export default async function MistakesPage({ searchParams }: PageProps<"/work-station/mistakes">) {
   const params = await searchParams;
   const { user, data } = await requireStation();
@@ -49,7 +55,7 @@ export default async function MistakesPage({ searchParams }: PageProps<"/work-st
   const questions = matching.slice(0, PAGE_SIZE);
 
   return (
-    <StationFrame data={data} section="Mistakes">
+    <StationFrame data={data} section="Exam answers">
       <nav aria-label="Archive" className="flex flex-wrap gap-2 text-sm">
         {LISTS.map((l) => (
           <Link
@@ -92,23 +98,34 @@ export default async function MistakesPage({ searchParams }: PageProps<"/work-st
         <>
           {matching.length > questions.length ? (
             <p className="text-sm text-fg-muted">
-              The newest {questions.length} of {matching.length}. Solve these, then reload for more.
+              The newest {questions.length} of {matching.length}.{" "}
+              {list.kind === "correct"
+                ? "Pick a subject to see fewer."
+                : "Solve these, then reload for more."}
             </p>
           ) : null}
-          <PracticeRunner
-            key={questions.map((q) => q.id).join(",")}
-            questions={questions.map((q) => ({
-              id: q.id,
-              text: q.text,
-              options: q.options,
-              answer: q.answer,
-              explanation: q.explanation,
-              source: q.source,
-              section: q.section,
-            }))}
-            again={hrefFor(list.kind, subject)}
-            onAnswer={answerArchived}
-          />
+          {list.kind === "correct" ? (
+            <AnswerList
+              questions={questions}
+              records={questions.map((q) => ({ id: q.id, chosen: q.answer }))}
+              filter={false}
+            />
+          ) : (
+            <PracticeRunner
+              key={questions.map((q) => q.id).join(",")}
+              questions={questions.map((q) => ({
+                id: q.id,
+                text: q.text,
+                options: q.options,
+                answer: q.answer,
+                explanation: q.explanation,
+                source: q.source,
+                section: q.section,
+              }))}
+              again={hrefFor(list.kind, subject)}
+              onAnswer={answerArchived}
+            />
+          )}
         </>
       )}
     </StationFrame>

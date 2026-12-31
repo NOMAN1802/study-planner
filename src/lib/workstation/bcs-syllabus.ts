@@ -52,33 +52,35 @@ export type RevisionBlock = {
 };
 
 /**
- * The revision phase, in order: 13 days, 6-18 Mar 2027, before the 52nd BCS
- * (Special) on (assumed) Friday 19 Mar. Eid is expected on day 5, 10 Mar.
+ * The revision phase, in order: 11 days, 8-18 Mar 2027, before the 52nd BCS
+ * (Special) on (assumed) Friday 19 Mar. Eid is expected on day 3, 10 Mar.
  */
 export const REVISION_PLAN: readonly RevisionBlock[] = [
-  { subjects: ["Bangla Literature + Grammar"], days: 1 },
-  { subjects: ["English Literature + Grammar"], days: 1, final: true },
   { subjects: ["Bangla Literature + Grammar"], days: 1, final: true },
+  { subjects: ["English Literature + Grammar"], days: 1, final: true },
+  { subjects: [], days: 1, label: "Eid: বিরচন and vocabulary only", cycles: 0 },
   { subjects: ["Bangladesh Affairs"], days: 1, final: true },
-  { subjects: [], days: 1, label: "Eid: vocabulary only", cycles: 0 },
+  { subjects: [], days: 1, label: "Solve the mock, then recent events" },
   { subjects: ["International Affairs"], days: 1, final: true },
-  { subjects: [], days: 1, label: "Solve the mock, then the Math formulas" },
   { subjects: ["Math + Mental Ability"], days: 1, final: true },
-  { subjects: [], days: 1, label: "Recent events, then your two weakest subjects" },
-  { subjects: [], days: 1, label: "Archive: wrong answers, all subjects" },
-  { subjects: [], days: 1, label: "Solve the mock, then the archive of unanswered questions" },
-  { subjects: [], days: 1, label: "Constitution, organizations, Math formulas" },
-  { subjects: [], days: 1, label: "Own notes until 6 pm, then rest", cycles: 5 },
+  { subjects: [], days: 1, label: "Wrong answers, all subjects" },
+  { subjects: [], days: 1, label: "Solve the mock, then the questions not attempted" },
+  {
+    subjects: [],
+    days: 1,
+    label: "Solve the mock, then constitution, organizations, Math formulas",
+  },
+  { subjects: [], days: 1, label: "Solve the mock, own notes until 6 pm, then rest", cycles: 5 },
 ];
 export const REVISION_PLAN_DAYS = REVISION_PLAN.reduce((n, b) => n + b.days, 0);
-/** Revision days (1-based) with a full mock test: 12, 15 and 17 Mar. */
-export const MOCK_REVISION_DAYS: readonly number[] = [7, 10, 12];
+/** Revision days (1-based) with a full mock test: 12, 15, 16 and 17 Mar. */
+export const MOCK_REVISION_DAYS: readonly number[] = [5, 8, 9, 10];
 /**
- * Lectures: 1 a day, 2 on Thursdays; Math runs alongside every night. Subject
- * finals are taken in the revision days. The live plan (from 1 Dec 2026) runs
- * 95 learning days, to 5 Mar 2027, and 13 revision days, to 18 Mar 2027.
+ * Lectures: 1 a day, up to 3 on a Friday (LECTURE_COUNTS); Math runs alongside
+ * every night. Subject finals are taken in the revision days. The live plan
+ * runs 66 learning days, 1 Jan to 7 Mar 2027, and 11 revision days, to 18 Mar.
  */
-export const DEFAULT_LEARNING_DAYS = 95;
+export const DEFAULT_LEARNING_DAYS = 66;
 
 export const BCS_SYLLABUS: readonly SyllabusSubject[] = [
   {

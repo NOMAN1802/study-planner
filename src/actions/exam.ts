@@ -13,6 +13,8 @@ import {
   TAKEN_EXAM_KINDS,
   applyAnswers,
   dailyExamDay,
+  dailyExamOpen,
+  markingNote,
   deadlineOf,
   markExam,
   parseRecords,
@@ -63,7 +65,7 @@ async function finish(
       score: marking.score,
       total: marking.total,
       submittedAt: at,
-      note: `${marking.correct} correct · ${marking.wrong} wrong · ${marking.unanswered} unanswered`,
+      note: markingNote(marking),
     },
   });
 }
@@ -86,6 +88,12 @@ export async function startExam(
     return { error: "Pick at least one topic." };
   }
 
+  const now = new Date();
+  const scope = examScope(user, now);
+  if (kind === "DAILY" && !dailyExamOpen(scope.minute)) {
+    return { error: "The daily exam is open from 8:30 am to 10:30 pm." };
+  }
+
   const plan = await prisma.studyPlan.findUnique({
     where: { userId: user.id },
     select: { id: true, subjects: { select: { id: true, name: true } } },
@@ -94,7 +102,6 @@ export async function startExam(
   const subject = subjectId ? plan.subjects.find((s) => s.id === subjectId) : undefined;
   if (kind === "SUBJECT_FINAL" && !subject) return { error: "Pick the subject." };
 
-  const now = new Date();
   // One exam at a time: finish one whose time is up, or go back to one still running.
   const open = await prisma.studyExam.findFirst({
     where: { planId: plan.id, startedAt: { not: null }, submittedAt: null },
@@ -127,7 +134,6 @@ export async function startExam(
     };
   }
 
-  const scope = examScope(user, now);
   const exam = await prisma.studyExam.create({
     data: {
       planId: plan.id,
@@ -138,7 +144,7 @@ export async function startExam(
       day:
         kind === "DAILY"
           ? dailyExamDay(
-              scope,
+              scope.today,
               picked.map((t) => t.doneDay),
             )
           : scope.today,

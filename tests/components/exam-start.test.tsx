@@ -11,7 +11,7 @@ describe("ExamStart", () => {
   it("starts a full mock, or a half one, with the size picked", async () => {
     render(
       <ExamStart
-        choices={{ topics: [], finals: [], bankSize: 10, inProgress: null, dailyClosesOn: null }}
+        choices={{ topics: [], finals: [], bankSize: 10, inProgress: null, dailyOpen: true }}
       />,
     );
     const mock = within(screen.getByTestId("exam-start-mock"));

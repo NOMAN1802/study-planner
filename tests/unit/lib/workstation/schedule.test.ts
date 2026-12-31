@@ -4,7 +4,7 @@ import {
   BANK_PER_LECTURE,
   DRILLS,
   FIRST_MORNING,
-  FRIDAY_REVIEW,
+  FULL_SYLLABUS_MOCKS_FROM,
   LECTURE_COUNTS,
   LECTURE_ORDER,
   MATH_ORDER,
@@ -14,7 +14,6 @@ import {
   PLAN_MOCKS,
   WORD_GROUPS_AGAIN,
   bankCap,
-  isReread,
   MOCK_SUBJECTS,
   SET_ASIDE_SUBJECTS,
   inExam,
@@ -31,7 +30,6 @@ import {
   DAILY_LECTURES,
   FRIDAY_LECTURES,
   HOLIDAY_LECTURES,
-  THURSDAY_LECTURES,
   buildSchedule,
   cycleLabels,
   subjectRoutine,
@@ -144,11 +142,11 @@ describe("buildSchedule", () => {
       ]);
     }
     expect(FRIDAY_LECTURES).toBe(1);
-    // Friday's question bank covers the day's lecture (Thursday took two: eng 6 and 7).
+    // Friday's question bank covers the day's lecture (eng 7).
     const qbank = s.days
       .find((d) => d.day === "2026-11-27")!
       .items.find((i) => i.kind === "revision");
-    expect(qbank?.label).toBe("Question bank: eng 8");
+    expect(qbank?.label).toBe("Question bank: eng 7");
   });
 
   it("skips the weekly exam once it is recorded for that Friday", () => {
@@ -213,21 +211,21 @@ describe("buildSchedule", () => {
       input({ learningDays: 1, revisionDays: 1, subjects: [subject("eng", 10)] }),
     );
     // 23 cycles of work (20 lecture + 2 revision + 1 final): 1 lecture a day (the
-    // first Friday too), 2 on Thursday: Sat 21 – Sun 29 the lectures; past the plan
+    // first Friday too): Sat 21 – Mon 30 the lectures; past the plan
     // the final comes next day.
     expect(s.remainingLearningCycles).toBe(23);
-    expect(topicFinishDays(s.days).get("eng-10")).toBe("2026-11-29");
-    expect(finalsOn(s, "2026-11-30")).toEqual(["eng"]);
-    expect(s.projectedLearningEnd).toBe("2026-11-30");
-    expect(s.bufferDays).toBe(-9);
+    expect(topicFinishDays(s.days).get("eng-10")).toBe("2026-11-30");
+    expect(finalsOn(s, "2026-12-01")).toEqual(["eng"]);
+    expect(s.projectedLearningEnd).toBe("2026-12-01");
+    expect(s.bufferDays).toBe(-10);
     expect(s.days.at(-1)?.phase).toBe("overflow");
   });
 
   it("falling behind a day pushes projections out", () => {
     const onTime = buildSchedule(input({ subjects: [subject("eng", 19)] }));
     const late = buildSchedule(input({ subjects: [subject("eng", 19)], today: "2026-11-22" }));
-    expect(topicFinishDays(onTime.days).get("eng-19")).toBe("2026-12-07");
-    expect(topicFinishDays(late.days).get("eng-19")).toBe("2026-12-08");
+    expect(topicFinishDays(onTime.days).get("eng-19")).toBe("2026-12-09");
+    expect(topicFinishDays(late.days).get("eng-19")).toBe("2026-12-10");
   });
 
   it("starts the layout on the start day when today is earlier", () => {
@@ -329,7 +327,7 @@ describe("buildSchedule", () => {
     );
   });
 
-  describe("the 52nd BCS (Special) plan, from 30 Dec 2026", () => {
+  describe("the 52nd BCS (Special) plan, from 1 Jan 2027", () => {
     const subjects: PlanSubject[] = BCS_SYLLABUS.filter((s) => !SET_ASIDE_SUBJECTS.has(s.name)).map(
       (sub, i) => ({
         id: `s${i}`,
@@ -344,9 +342,8 @@ describe("buildSchedule", () => {
             id: `s${i}-${j}`,
             title: t.title,
             estCycles: 3,
-            done: t.title.startsWith("গণিত ০১"),
+            done: false,
             spentCycles: 0,
-            reread: isReread(t.title),
             questions: 150,
           })),
       }),
@@ -364,7 +361,6 @@ describe("buildSchedule", () => {
       words: { perDay: P2A_WORDS_PER_DAY, again: WORD_GROUPS_AGAIN },
       bank: { perLecture: BANK_PER_LECTURE, cap: bankCap, opening: FIRST_MORNING, studied: [] },
       solveMock: "Solve the mock",
-      reading: FRIDAY_REVIEW,
       ...over,
     });
     const plan = (over: Partial<ScheduleInput> = {}) =>
@@ -372,8 +368,8 @@ describe("buildSchedule", () => {
         input({
           dated: dated(),
           subjects,
-          startDay: "2026-12-01",
-          today: "2026-12-30",
+          startDay: PLAN_FROM,
+          today: PLAN_FROM,
           learningDays: DEFAULT_LEARNING_DAYS,
           revisionDays: REVISION_PLAN_DAYS,
           mockRevisionDays: MOCK_REVISION_DAYS,
@@ -383,6 +379,7 @@ describe("buildSchedule", () => {
           capacityByWeekday: [7, 7, 7, 7, 7, 13, 7],
           holidayCapacityByWeekday: [13, 13, 13, 13, 13, 13, 13],
           holidays: [
+            "2027-01-01",
             "2027-01-24",
             "2027-02-21",
             ...Array.from({ length: 8 }, (_, i) => addDays("2027-03-06", i)),
@@ -416,24 +413,18 @@ describe("buildSchedule", () => {
       );
     });
 
-    it("plans every lecture once, in order; English literature is only read again", () => {
-      const left = subjects
-        .filter((x) => !x.isDaily)
-        .flatMap((x) => x.topics.filter((t) => !t.done && !t.reread).map((t) => t.title));
+    it("plans every lecture once, in order, from the very first ones", () => {
+      const left = subjects.filter((x) => !x.isDaily).flatMap((x) => x.topics.map((t) => t.title));
       expect([...LECTURE_ORDER, ...MATH_ORDER].sort()).toEqual([...left].sort());
-      expect(LECTURE_ORDER).toHaveLength(77);
+      expect(LECTURE_ORDER).toHaveLength(87);
       expect(on("topic").map((i) => i.label)).toEqual(LECTURE_ORDER);
-      expect(on("reading").map((i) => i.day)).toEqual(Object.keys(FRIDAY_REVIEW));
-      expect([...new Set(Object.values(FRIDAY_REVIEW))].sort()).toEqual(
-        subjects[0].topics.filter((t) => t.title.startsWith("Lit")).map((t) => t.title),
-      );
     });
 
     it("follows the P2A lecture numbers within each subject", () => {
       const number = (title: string) =>
         Number(title.replace(/[০-৯]/g, (c) => String("০১২৩৪৫৬৭৮৯".indexOf(c))).match(/\d+/)![0]);
       const groups = new Map<string, number[]>();
-      for (const t of [...LECTURE_ORDER, ...MATH_ORDER, ...Object.values(FRIDAY_REVIEW)]) {
+      for (const t of [...LECTURE_ORDER, ...MATH_ORDER]) {
         const subject = subjects.find((x) => x.topics.some((y) => y.title === t))!;
         const key = `${subject.name} ${t.match(/^(ব্যাকরণ|সাহিত্য|Lit|Grammar)/)?.[0] ?? ""}`;
         groups.set(key, [...(groups.get(key) ?? []), number(t)]);
@@ -446,139 +437,153 @@ describe("buildSchedule", () => {
       expect(bangla.findIndex((t) => t.startsWith("সাহিত্য"))).toBe(13);
     });
 
-    it("takes two lectures a week from each of the four subjects", () => {
-      const week = (from: string) =>
+    it("takes at least 8 lectures a week, one on an office day", () => {
+      const titles = (day: string) =>
         on("topic")
-          .filter((i) => i.day >= from && i.day <= addDays(from, 6))
-          .map((i) => nameOf(i.subjectId).split(" ")[0])
-          .sort();
-      for (const from of ["2027-01-02", "2027-01-09", "2027-01-16", "2027-01-30", "2027-02-06"]) {
-        expect(week(from), from).toEqual([
-          ...["Bangla", "Bangla", "Bangladesh", "Bangladesh"],
-          ...["English", "English", "International", "International"],
-        ]);
+          .filter((i) => i.day === day)
+          .map((i) => i.label);
+      for (let from = "2027-01-02"; from < "2027-03-06"; from = addDays(from, 7)) {
+        const week = Array.from({ length: 7 }, (_, i) => addDays(from, i));
+        const names = week.flatMap((d) => titles(d));
+        expect(names.length, from).toBeGreaterThanOrEqual(8);
+        for (const d of week.slice(0, 6))
+          expect(titles(d), d).toHaveLength(["2027-01-24", "2027-02-21"].includes(d) ? 2 : 1);
+        expect(titles(week[6]).length).toBeLessThanOrEqual(3);
+        // English grammar twice, and one of English literature on Friday.
+        expect(
+          names.filter((t) => t.startsWith("Grammar")),
+          from,
+        ).toHaveLength(2);
+        expect(titles(week[6]).filter((t) => t.startsWith("Lit"))).toHaveLength(1);
       }
-      expect(topicsOn(s, "2027-01-07")).toHaveLength(2);
-      expect(topicsOn(s, "2027-01-24")).toHaveLength(2);
-      expect(topicsOn(s, "2027-02-21")).toHaveLength(2);
-      // The lectures start on 31 Dec.
-      expect(topicsOn(s, "2026-12-30")).toHaveLength(0);
+      expect(titles("2027-01-01")).toEqual(LECTURE_ORDER.slice(0, 2));
     });
 
-    it("ends the lectures on 5 Mar and Math, 2 hours every night, on 27 Feb", () => {
-      expect(s.projectedLearningEnd).toBe("2027-03-05");
+    it("keeps lectures of two videos off the one-hour office days", () => {
+      const two = new Set(
+        BCS_SYLLABUS.flatMap((x) => x.topics)
+          .filter((t) => t.parts.length > 1)
+          .map((t) => t.title),
+      );
+      const free = ["2027-01-01", "2027-01-24", "2027-02-21"];
+      const days = on("topic").filter((i) => two.has(i.label));
+      expect(days).toHaveLength(6);
+      for (const { day } of days)
+        expect(free.includes(day) || new Date(`${day}T00:00:00Z`).getUTCDay() === 5, day).toBe(
+          true,
+        );
+    });
+
+    it("ends the lectures on 7 Mar and Math, 2 hours every night, on 4 Mar", () => {
+      expect(s.projectedLearningEnd).toBe("2027-03-07");
       expect(s.bufferDays).toBe(0);
       expect(s.planEnd).toBe("2027-03-18");
       const math = on("side").filter((i) => i.topicId);
       expect(math).toHaveLength(MATH_ORDER.length * 5);
-      expect(math.at(-1)?.day).toBe("2027-02-27");
-      for (const d of s.days.filter((x) => x.day <= "2027-02-27"))
+      expect(math.at(-1)?.day).toBe("2027-03-04");
+      for (const d of s.days.filter((x) => x.day <= "2027-03-03"))
         expect(
           d.items.filter((i) => i.kind === "side"),
           d.day,
         ).toHaveLength(2);
-      expect(
-        on("side")
-          .filter((i) => !i.topicId)
-          .map((i) => i.day),
-      ).toEqual([
-        "2027-02-28",
-        "2027-03-01",
-        "2027-03-02",
-        "2027-03-03",
-        "2027-03-04",
-        "2027-03-05",
-      ]);
     });
 
-    it("gives every day its বিরচন target and 7 words, all 442 by 3 Mar", () => {
+    it("starts বিরচন at অ and runs the 57 targets in order, then এক কথায় প্রকাশ", () => {
+      const drills = on("drill");
+      expect(drills[0]).toMatchObject({ day: PLAN_FROM });
+      expect(drills[0].label).toContain("প্রায় সমোচ্চারিত: অ, আ, ই");
+      const lists = drills.slice(0, 57).map((i) => i.label.split(": ")[1]);
+      expect([...new Set(lists)]).toEqual([
+        ...["প্রায় সমোচ্চারিত", "সমার্থক", "পারিভাষিক", "বিপরীত", "বাগধারা"],
+      ]);
+      const first = (label: string) => label.split(": ")[2];
+      for (const list of new Set(lists)) {
+        const mine = drills.slice(0, 57).filter((i) => i.label.includes(`: ${list}: `));
+        expect(first(mine[0].label), list).toMatch(/^অ, আ/);
+        expect(first(mine.at(-1)!.label), list).toMatch(/^শ, ষ, স, হ/);
+      }
+      expect(drills[56].day).toBe("2027-02-26");
+      expect(drills[57].label).toContain("এক কথায় প্রকাশ: 1–61");
+      // Every day up to 14 Mar has one.
+      expect(drills.map((i) => i.day)).toEqual(
+        Array.from({ length: drills.length }, (_, i) => addDays(PLAN_FROM, i)),
+      );
+    });
+
+    it("gives every day 7 words, all 442 by 5 Mar", () => {
       const words = on("daily").filter((i) => i.words);
       expect(words[0].label).toBe("Words 1–7 · P2A vocabulary");
-      expect(words.at(-1)).toMatchObject({ day: "2027-03-03", words: 1 });
+      expect(words.at(-1)).toMatchObject({ day: "2027-03-05", words: 1 });
       expect(words.reduce((n, i) => n + (i.words ?? 0), 0)).toBe(P2A_WORDS);
-      expect(on("daily").find((i) => i.day === "2027-03-04")?.label).toContain("groups 1–3");
-      const drills = on("drill").map((i) => i.day);
-      for (const d of s.days.filter((x) => x.day <= "2027-03-06")) expect(drills).toContain(d.day);
+      expect(on("daily").find((i) => i.day === "2027-03-06")?.label).toContain("groups 1–3");
     });
 
-    it("has a mock every Friday at 10, then on 12, 15 and 17 Mar", () => {
+    it("has a mock every Friday from 8 Jan, then four full ones", () => {
       expect(on("mock").map((i) => i.day)).toEqual(Object.keys(PLAN_MOCKS));
+      expect(on("mock").filter((i) => i.day >= FULL_SYLLABUS_MOCKS_FROM)).toHaveLength(4);
       expect(on("mock")).toHaveLength(13);
       expect(on("weekly-exam")).toHaveLength(0);
-      expect(kinds(s, "2027-01-08")).toEqual([
+      expect(kinds(s, "2027-01-08").slice(0, 9)).toEqual([
         "drill:0",
         "daily:0",
         "mock:3",
         "weekly-revision:2",
         "topic:3",
-        "reading:0",
+        "topic:3",
+        "topic:3",
         "side:1",
         "side:1",
-        // Saturday morning: the rest of Thursday's two banks, and Friday's.
-        "revision:2",
-        "revision:0",
-        "revision:0",
       ]);
     });
 
-    it("solves a lecture's question bank the next morning, within the morning's limit", () => {
+    it("solves a lecture's question bank from the next morning, within the morning's limit", () => {
       const size = (i: { range?: { from: number; to: number } }) =>
         i.range ? i.range.to - i.range.from + 1 : 150;
-      for (const d of s.days.filter((x) => x.day >= PLAN_FROM && x.day < "2027-03-05")) {
+      for (const d of s.days.filter((x) => x.day < "2027-03-07")) {
         const total = d.items.filter((i) => i.kind === "revision").reduce((n, i) => n + size(i), 0);
         const morning = addDays(d.day, 1);
         const friday = new Date(`${morning}T00:00:00Z`).getUTCDay() === 5;
         expect(total, d.day).toBeLessThan(bankCap(morning, friday) + 25);
       }
-      const first = s.days[1].items.filter((i) => i.kind === "revision");
+      const first = s.days[0].items.filter((i) => i.kind === "revision");
       expect(first[0].label).toContain(LECTURE_ORDER[0]);
-      // Thursday's two banks: 120 questions fit before Friday's mock, the rest move to Saturday.
-      const range = (day: string) =>
-        s.days
-          .find((d) => d.day === day)!
-          .items.filter((i) => i.kind === "revision")
-          .map((i) => i.range ?? "all");
-      expect(range("2026-12-31")).toEqual([{ from: 1, to: 120 }]);
-      expect(range("2027-01-01")[0]).toEqual({ from: 121, to: 150 });
     });
 
     it("carries the bank over from what was really studied", () => {
-      const studied = LECTURE_ORDER.slice(1, 3).map((t) => ({
-        day: "2026-12-31",
-        topicId: topicId(t),
-      }));
+      const done = LECTURE_ORDER.slice(0, 2);
       const later = plan({
-        today: "2027-01-01",
-        dated: dated({ bank: { ...dated().bank, studied } }),
+        today: "2027-01-02",
+        dated: dated({
+          bank: {
+            ...dated().bank,
+            studied: done.map((t) => ({ day: PLAN_FROM, topicId: topicId(t) })),
+          },
+        }),
         subjects: subjects.map((x) => ({
           ...x,
-          topics: x.topics.map((t) =>
-            LECTURE_ORDER.slice(0, 3).includes(t.title) ? { ...t, done: true } : t,
-          ),
+          topics: x.topics.map((t) => (done.includes(t.title) ? { ...t, done: true } : t)),
         })),
       });
+      // 170 on Saturday morning: all of the first lecture's 150, the second on Sunday.
       const bank = later.days[0].items.filter((i) => i.kind === "revision");
-      expect(bank[0]).toMatchObject({
-        topicId: topicId(LECTURE_ORDER[1]),
-        range: { from: 121, to: 150 },
-      });
+      expect(bank[0]).toMatchObject({ topicId: topicId(LECTURE_ORDER[1]) });
     });
 
-    it("takes the finals on their revision days, and keeps Eid to the vocabulary", () => {
+    it("takes the finals on their revision days, and keeps Eid to বিরচন and vocabulary", () => {
       expect(on("subject-final").map((i) => `${i.day} ${nameOf(i.subjectId)}`)).toEqual([
-        "2027-03-07 English Literature + Grammar",
         "2027-03-08 Bangla Literature + Grammar",
-        "2027-03-09 Bangladesh Affairs",
-        "2027-03-11 International Affairs",
-        "2027-03-13 Math + Mental Ability",
+        "2027-03-09 English Literature + Grammar",
+        "2027-03-11 Bangladesh Affairs",
+        "2027-03-13 International Affairs",
+        "2027-03-14 Math + Mental Ability",
       ]);
-      expect(kinds(s, "2027-03-10")).toEqual(["daily:0"]);
+      expect(kinds(s, "2027-03-10")).toEqual(["drill:0", "daily:0"]);
     });
 
     it("plans nothing before it starts but the first morning's question bank", () => {
-      const eve = plan({ today: "2026-12-29" });
+      const eve = plan({ today: "2026-12-31", startDay: "2026-12-31", learningDays: 67 });
       expect(eve.days[0].items.map((i) => i.label)).toEqual([FIRST_MORNING]);
-      expect(eve.projectedLearningEnd).toBe("2027-03-05");
+      expect(eve.projectedLearningEnd).toBe("2027-03-07");
     });
 
     it("does not plan Math hours already ticked today again", () => {
@@ -588,7 +593,7 @@ describe("buildSchedule", () => {
     });
 
     it("runs past the learning phase when lectures are missed", () => {
-      const late = plan({ today: "2027-01-02" }); // three days, four lectures missed
+      const late = plan({ today: "2027-01-05" }); // four days, five lectures missed
       expect(late.bufferDays).toBeLessThan(0);
       expect(on("topic", late).map((i) => i.label)).toEqual(LECTURE_ORDER);
     });
@@ -611,16 +616,16 @@ describe("daily lecture limit", () => {
   const lectures = (s: ReturnType<typeof buildSchedule>, day: string) =>
     s.days.find((d) => d.day === day)!.items.filter((i) => i.kind === "topic").length;
 
-  it("plans 8 lectures a week: 1 a day, Friday too, 2 on Thursday", () => {
+  it("plans 7 lectures a week, 1 a day", () => {
     const s = buildSchedule(busy());
     for (const day of ["21", "22", "23", "24", "25"]) {
       expect(lectures(s, `2026-11-${day}`)).toBe(DAILY_LECTURES); // Saturday–Wednesday
     }
-    expect(lectures(s, "2026-11-26")).toBe(THURSDAY_LECTURES);
+    expect(lectures(s, "2026-11-26")).toBe(DAILY_LECTURES);
     expect(lectures(s, "2026-11-27")).toBe(FRIDAY_LECTURES);
     expect(lectures(s, "2026-12-04")).toBe(FRIDAY_LECTURES);
     const week = ["21", "22", "23", "24", "25", "26", "27"].map((d) => `2026-11-${d}`);
-    expect(week.reduce((n, d) => n + lectures(s, d), 0)).toBe(8);
+    expect(week.reduce((n, d) => n + lectures(s, d), 0)).toBe(7);
     const friHoliday = buildSchedule({ ...busy(), holidays: ["2026-11-27"] });
     expect(lectures(friHoliday, "2026-11-27")).toBe(HOLIDAY_LECTURES); // a Friday holiday
     expect(kinds(friHoliday, "2026-11-27").some((k) => k.startsWith("weekly"))).toBe(false);
